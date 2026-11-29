@@ -147,6 +147,9 @@ details[open] summary{margin-bottom:8px;}
         <label class="btn" for="stimme-datei">📁 Aufnahme auswählen</label>
         <input type="file" id="stimme-datei" accept="audio/*" hidden>
       </div>
+      <p class="klein">Für eine natürliche Stimme: in einem ruhigen Raum, Handy etwa eine Handbreit vom Mund, ruhig und mit kleinen Pausen zwischen den Sätzen sprechen.</p>
+      <div class="hinweis" id="vorlese-text" hidden style="font-size:17px;line-height:1.6;"></div>
+      <audio id="probehoeren" controls hidden style="width:100%;"></audio>
       <div class="reihe" id="stimme-info" hidden><span id="stimme-text"></span><button class="btn" id="stimme-weg" style="margin-left:auto;">Entfernen</button></div>
     </div>
   </section>
@@ -618,8 +621,17 @@ async function stimmeUebernehmen(datei, name) {
   stimmeAnzeigen();
 }
 
+let probeUrl = null, probeDatei = null;
 function stimmeAnzeigen() {
   $('stimme-info').hidden = !stimme;
+  $('probehoeren').hidden = !stimme;
+  const datei = stimme ? stimme.datei : null;
+  if (datei !== probeDatei) {   // nur bei neuer Aufnahme neu laden
+    if (probeUrl) URL.revokeObjectURL(probeUrl);
+    probeUrl = datei ? URL.createObjectURL(datei) : null;
+    probeDatei = datei;
+    if (probeUrl) $('probehoeren').src = probeUrl; else $('probehoeren').removeAttribute('src');
+  }
   if (stimme) $('stimme-text').textContent = `🎙 ${zustand.aufnahmeName || 'Aufnahme'} · ${stimme.buffer.duration.toFixed(1)} Sek.`;
   $('video-teil').hidden = zustand.stimmeArt !== 'aufnahme' || !stimme;
 }
@@ -651,7 +663,8 @@ $('aufnehmen').addEventListener('click', async () => {
   stoppen();
   tonKontext();
   let strom;
-  try { strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  // Ohne Echo- und Rauschfilter: die Filter der Handys lassen Stimmen oft blechern oder zittrig klingen
+  try { strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
   catch (_) { alert('Moment darf das Mikrofon nicht benutzen. Erlaube es in den Einstellungen des Browsers und versuch es nochmal.'); return; }
   const typ = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m));
   const rec = new MediaRecorder(strom, typ ? { mimeType: typ } : undefined);
@@ -660,10 +673,15 @@ $('aufnehmen').addEventListener('click', async () => {
   const beginn = Date.now();
   const uhr = setInterval(() => { $('aufnehmen').textContent = `■ Aufnahme beenden · ${Math.floor((Date.now() - beginn) / 1000)} s`; }, 250);
   mikro = { rec };
+  // Text groß zum Ablesen
+  $('vorlese-text').innerHTML = '';
+  for (const satz of saetze()) { const z = document.createElement('div'); z.textContent = satz; $('vorlese-text').appendChild(z); }
+  $('vorlese-text').hidden = !saetze().length;
   $('aufnehmen').classList.add('aktiv');
   $('aufnehmen').textContent = '■ Aufnahme beenden';
   rec.onstop = async () => {
     clearInterval(uhr);
+    $('vorlese-text').hidden = true;
     strom.getTracks().forEach(t => t.stop());
     mikro = null;
     $('aufnehmen').classList.remove('aktiv');

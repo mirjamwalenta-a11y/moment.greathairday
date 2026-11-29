@@ -298,6 +298,13 @@ const Speicher = (() => {
 })();
 
 function speicherFehler() { $('speicher-fehler').hidden = false; }
+// Das Handy darf gemerkte Bilder sonst bei wenig Platz von selbst löschen
+let dauerhaftGefragt = false;
+function dauerhaftSpeichern() {
+  if (dauerhaftGefragt) return;
+  dauerhaftGefragt = true;
+  try { navigator.storage?.persist?.().catch(() => {}); } catch (_) {}
+}
 let merkTimer = null;
 function merken() {
   clearTimeout(merkTimer);
@@ -411,6 +418,7 @@ function platzKasten(p) {
     try { await bildLaden(p.id, f); }
     catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
     Speicher.setzen(bildSchluessel(p.id), f).catch(speicherFehler);
+    dauerhaftSpeichern();
     if (['zu', 'halb', 'offen'].includes(p.id)) mundAutomatisch() && wahlAnzeigen();
     plaetzeAnzeigen(); saetzeAnzeigen();
   });
@@ -1514,9 +1522,9 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
   try {
     const stand = await Speicher.holen('stand');
     if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur }, mund: { ...zustand.mund, ...stand.mund } });
+    if (stand && !(stand.fassung >= 3)) { zustand.bewegung = 'aus'; zustand.fassung = 3; merken(); } // Wackeln war zu viel
     if (zustand.textArt === 'rechts' || zustand.textArt === 'links') zustand.textArt = 'blase'; // ältere Version
     if (zustand.hoehe === 0.9) zustand.hoehe = 1; // alter Standard, klang zittrig
-    if (!(zustand.fassung >= 3)) { zustand.bewegung = 'aus'; zustand.fassung = 3; } // Wackeln war zu viel
     if (!zustand.sets.some(x => x.id === zustand.aktivesSet)) zustand.aktivesSet = zustand.sets[0].id;
     const setStand = await Speicher.holen('setstand-' + zustand.aktivesSet);
     if (setStand) Object.assign(zustand, setLeer(), setStand);
@@ -1528,6 +1536,7 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
     if (st) try { await stimmeUebernehmen(st, zustand.aufnahmeName || 'Sprachaufnahme'); } catch (_) {}
   } catch (_) { /* kein Speicher: einfach frisch starten */ }
   $('text').value = zustand.text;
+  if (Object.keys(bilder).length) dauerhaftSpeichern();
   mundAutomatisch();
   setsAnzeigen();
   formatSetzen();

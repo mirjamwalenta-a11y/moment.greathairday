@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#F5F0EA">
+<title>Wörni erzählt — A great hair day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,500&display=swap" rel="stylesheet">
+<style>
+/* Öffentliches Comic-Heft (ohne Anmeldung). Farben und Schriften wie in Moment. */
+:root{
+  --bg:#F5F0EA;--surface:#FCFAF5;--ink:#1C1B19;--sub:#5B5750;
+  --line:#E4DCCD;--gold:#8A7346;--gold-light:#EFE6D4;--gold-ink:#5a4a28;
+  --serif:'Playfair Display',Georgia,serif;--sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;min-height:100vh;overflow:hidden;}
+.buch{position:relative;perspective:1800px;width:min(100%, calc((100vh - 140px) * var(--seitenformat, 0.8)));aspect-ratio:var(--seitenformat, 0.8);}
+.seite{position:absolute;inset:0;border-radius:14px;overflow:hidden;background:var(--surface);border:1px solid var(--line);
+  box-shadow:0 10px 30px rgba(28,27,25,.18);transform-origin:left center;transition:transform .7s cubic-bezier(.3,.7,.2,1),opacity .7s;backface-visibility:hidden;}
+.seite.weg{transform:rotateY(-100deg);opacity:0;pointer-events:none;}
+.seite.wartet{opacity:0;pointer-events:none;transition:none;}
+.seite video,.seite img{width:100%;height:100%;object-fit:contain;display:block;background:var(--ink);}
+.umschlag{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:28px;background:var(--surface);}
+.umschlag .marke{font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--gold);}
+.umschlag h1{font-family:var(--serif);font-weight:700;font-size:clamp(28px,8vw,44px);line-height:1.15;}
+.umschlag .rule{width:64px;height:2px;background:var(--gold);}
+.umschlag p{font-size:15px;color:var(--sub);line-height:1.5;max-width:28ch;}
+.umschlag .los{margin-top:10px;border:none;background:var(--ink);color:#fff;border-radius:10px;padding:12px 18px;font:600 15px var(--sans);cursor:pointer;}
+.nochmal{position:absolute;right:12px;bottom:12px;border:none;border-radius:20px;background:rgba(28,27,25,.6);color:#fff;font:600 13px var(--sans);padding:8px 12px;cursor:pointer;}
+.leiste{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;}
+.leiste button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:20px;cursor:pointer;}
+.leiste button:disabled{opacity:.35;cursor:default;}
+.fuss{font-size:12px;color:var(--sub);}
+.nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+.meldung{font-size:15px;color:var(--sub);text-align:center;max-width:32ch;line-height:1.5;}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+[hidden]{display:none!important;}
+@media (prefers-reduced-motion: reduce){.seite{transition:opacity .3s;}.seite.weg{transform:none;}}
+</style>
+</head>
+<body>
+<p class="meldung" id="meldung">Das Heft wird geladen …</p>
+<div class="buch" id="buch" hidden></div>
+<div class="leiste" id="leiste" hidden>
+  <button id="zurueck" aria-label="Vorige Seite">‹</button>
+  <span id="zaehler" aria-live="polite"></span>
+  <button id="vor" aria-label="Nächste Seite">›</button>
+</div>
+<p class="fuss" id="fuss" hidden>A Great Hair Day</p>
+
+<script>
+// Öffentliches Wörni-Comic-Heft: liest hefte/<id>/heft.json aus dem
+// öffentlichen Bucket „woerni-heft“ (Migration 20261130090000_woerni_heft.sql),
+// ohne Anmeldung. Jede Seite ist ein kurzes Video ohne Ton, das beim
+// Aufschlagen von vorn läuft. Blättern: wischen, Pfeile, Tastatur.
+const SPEICHER = 'https://wrxlaltgtgkdomklgrlj.supabase.co/storage/v1/object/public/woerni-heft/';
+const $ = id => document.getElementById(id);
+const heftId = new URLSearchParams(location.search).get('h') || '';
+let seiten = [], jetzt = 0;
+
+function fehler(text) { $('meldung').textContent = text; $('meldung').hidden = false; $('buch').hidden = $('leiste').hidden = true; }
+
+function seiteZeigen(nr) {
+  nr = Math.max(0, Math.min(seiten.length - 1, nr));
+  seiten.forEach((el, i) => {
+    el.classList.toggle('weg', i < nr);
+    el.classList.toggle('wartet', i > nr);
+    el.setAttribute('aria-hidden', String(i !== nr));
+    const v = el.querySelector('video');
+    if (!v) return;
+    if (i === nr) { v.currentTime = 0; v.play().catch(() => {}); el.querySelector('.nochmal').hidden = true; }
+    else v.pause();
+  });
+  jetzt = nr;
+  $('zurueck').disabled = nr === 0;
+  $('vor').disabled = nr === seiten.length - 1;
+  $('zaehler').textContent = nr === 0 ? 'Umschlag' : nr === seiten.length - 1 && seiten[nr].dataset.ende ? 'Ende' : `Seite ${nr} von ${seiten.length - 2}`;
+}
+
+function seiteBauen(inhalt) {
+  const el = document.createElement('section');
+  el.className = 'seite wartet';
+  el.append(...inhalt);
+  $('buch').appendChild(el);
+  seiten.push(el);
+  return el;
+}
+
+async function laden() {
+  if (!/^h[a-z0-9]{8}$/.test(heftId)) { fehler('Dieser Link ist unvollständig. Bitte den ganzen Link öffnen.'); return; }
+  let daten;
+  try {
+    const antwort = await fetch(`${SPEICHER}hefte/${heftId}/heft.json?v=${Date.now()}`, { cache: 'no-store' });
+    if (!antwort.ok) throw new Error(antwort.status);
+    daten = await antwort.json();
+  } catch (_) { fehler(navigator.onLine ? 'Dieses Heft gibt es nicht (mehr).' : 'Keine Internetverbindung.'); return; }
+
+  const titel = String(daten.titel || 'Wörni erzählt').slice(0, 60);
+  const untertitel = String(daten.untertitel || '').slice(0, 80);
+  document.title = `${titel} — A great hair day`;
+  // Nur Dateinamen im erwarteten Muster verwenden (die Datei kommt aus dem Speicher)
+  const liste = (Array.isArray(daten.seiten) ? daten.seiten : []).filter(s =>
+    s && /^seite-s[a-z0-9]{8}\.(mp4|webm)$/.test(s.video) && /^seite-s[a-z0-9]{8}\.jpg$/.test(s.poster));
+  const erste = liste[0];
+  if (erste && erste.breite > 0 && erste.hoehe > 0) $('buch').style.setProperty('--seitenformat', String(Math.min(1.2, Math.max(0.5, erste.breite / erste.hoehe))));
+
+  // Umschlag
+  const umschlag = document.createElement('div');
+  umschlag.className = 'umschlag';
+  const marke = document.createElement('span'); marke.className = 'marke'; marke.textContent = 'A Great Hair Day';
+  const h1 = document.createElement('h1'); h1.textContent = titel;
+  const linie = document.createElement('div'); linie.className = 'rule';
+  const unter = document.createElement('p'); unter.textContent = untertitel;
+  const los = document.createElement('button'); los.className = 'los'; los.textContent = liste.length ? 'Aufschlagen ›' : 'Bald geht es los';
+  los.disabled = !liste.length;
+  los.onclick = () => seiteZeigen(1);
+  umschlag.append(marke, h1, linie, ...(untertitel ? [unter] : []), los);
+  seiteBauen([umschlag]).style.background = 'var(--surface)';
+
+  // Seiten
+  for (const s of liste) {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.poster = SPEICHER + `hefte/${heftId}/${s.poster}`;
+    v.src = SPEICHER + `hefte/${heftId}/${s.video}`;
+    v.setAttribute('aria-label', 'Comic-Seite');
+    const text = document.createElement('p'); text.className = 'nur-vorlesen'; text.textContent = String(s.text || '').slice(0, 500);
+    const nochmal = document.createElement('button'); nochmal.className = 'nochmal'; nochmal.textContent = '↻ Nochmal'; nochmal.hidden = true;
+    nochmal.onclick = e => { e.stopPropagation(); v.currentTime = 0; v.play().catch(() => {}); nochmal.hidden = true; };
+    v.addEventListener('ended', () => { nochmal.hidden = false; });
+    seiteBauen([v, text, nochmal]);
+  }
+
+  // Schlussseite
+  if (liste.length) {
+    const ende = document.createElement('div');
+    ende.className = 'umschlag';
+    const e1 = document.createElement('h1'); e1.textContent = 'Fortsetzung folgt …';
+    const e2 = document.createElement('div'); e2.className = 'rule';
+    const e3 = document.createElement('p'); e3.textContent = untertitel || 'Bis zum nächsten Mal!';
+    const e4 = document.createElement('button'); e4.className = 'los'; e4.textContent = '‹ Von vorn lesen';
+    e4.onclick = () => seiteZeigen(0);
+    ende.append(e1, e2, e3, e4);
+    seiteBauen([ende]).dataset.ende = '1';
+  }
+
+  $('meldung').hidden = true;
+  $('buch').hidden = $('leiste').hidden = $('fuss').hidden = false;
+  seiteZeigen(0);
+}
+
+$('vor').onclick = () => seiteZeigen(jetzt + 1);
+$('zurueck').onclick = () => seiteZeigen(jetzt - 1);
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') seiteZeigen(jetzt + 1);
+  if (e.key === 'ArrowLeft') seiteZeigen(jetzt - 1);
+});
+// Wischen
+let start = null;
+$('buch').addEventListener('pointerdown', e => { start = { x: e.clientX, y: e.clientY }; });
+$('buch').addEventListener('pointerup', e => {
+  if (!start) return;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  start = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) seiteZeigen(jetzt + (dx < 0 ? 1 : -1));
+});
+
+laden();
+</script>
+</body>
+</html>

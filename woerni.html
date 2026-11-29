@@ -74,6 +74,7 @@ details[open] summary{margin-bottom:8px;}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 [hidden]{display:none!important;}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
 </head>
 <body>
@@ -105,7 +106,12 @@ details[open] summary{margin-bottom:8px;}
       <label class="btn" for="set-import">⬆ Set aus Datei laden</label>
       <input type="file" id="set-import" accept=".json,application/json" hidden>
     </div>
-    <p class="klein">Zum Mitnehmen auf ein anderes Gerät (z. B. vom Handy aufs Tablet): Set als Datei speichern, die Datei aufs andere Gerät schicken und dort „Set aus Datei laden“. Die Datei geht über keinen Server.</p>
+    <p class="hinweis" id="wolke-status">☁️ Online-Sicherung wird geprüft …</p>
+    <div class="knoepfe">
+      <a class="btn" id="wolke-anmelden" href="index.html" hidden style="text-decoration:none;">In Moment anmelden</a>
+      <button class="btn" id="wolke-jetzt" hidden>☁️ Jetzt abgleichen</button>
+    </div>
+    <p class="klein">Ohne Anmeldung geht es auch mit einer Datei: Set als Datei speichern, aufs andere Gerät schicken und dort „Set aus Datei laden“. Die Datei geht über keinen Server.</p>
     <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
@@ -317,6 +323,7 @@ function merken() {
   merkTimer = setTimeout(() => {
     Speicher.setzen('stand', JSON.parse(JSON.stringify(zustand))).catch(speicherFehler);
     Speicher.setzen('setstand-' + zustand.aktivesSet, setFelder()).catch(speicherFehler);
+    wolkePlanen();
   }, 400);
 }
 
@@ -508,7 +515,7 @@ const setLeer = () => ({
   mundGesetzt: false, nurMund: false, figur: { s: 1, x: 0, y: 0 }
 });
 const setFelder = () => JSON.parse(JSON.stringify(Object.fromEntries(SET_FELDER.map(k => [k, zustand[k]]))));
-const bildSchluessel = platz => zustand.aktivesSet === 'standard' ? 'bild-' + platz : `set-${zustand.aktivesSet}-bild-${platz}`;
+const bildSchluessel = (platz, setId = zustand.aktivesSet) => setId === 'standard' ? 'bild-' + platz : `set-${setId}-bild-${platz}`;
 
 function setsAnzeigen() {
   const wahl = $('set-wahl');
@@ -565,6 +572,7 @@ $('set-weg').addEventListener('click', async () => {
   for (const p of allePlaetze()) Speicher.weg(bildSchluessel(p.id)).catch(() => {});
   Speicher.weg('setstand-' + s.id).catch(() => {});
   zustand.sets = zustand.sets.filter(x => x.id !== s.id);
+  wolkeSetLoeschen(s);
   await setLaden(zustand.sets[0].id, { sichern: false });
 });
 
@@ -658,6 +666,211 @@ $('set-import').addEventListener('change', async e => {
   await setLaden(id, { sichern: !leeresSet });
   alert(`Set „${name}“ ist geladen.`);
 });
+
+
+// ── Online-Sicherung der Sets (wenn in Moment angemeldet) ──
+// Gleiches Supabase-Projekt und gleicher Login wie index.html (gleiche Adresse,
+// daher teilt sich die Seite die Anmeldung mit Moment). Wer lesen und schreiben
+// darf, entscheidet der Server (Policies in
+// supabase/migrations/20261129150000_woerni_sets.sql, nur die Chefin, nur der
+// eigene Ordner). Ohne Anmeldung bleibt alles nur auf dem Gerät.
+//
+// Je Set merkt sich das Gerät: wolkeId (Ordner im Speicher), wolkeZeit (Stand,
+// der zuletzt hoch- oder heruntergeladen wurde), wolkeStand (JSON der
+// Einstellungen beim letzten Abgleich) und wolkeBilder (Platz → Dateigröße).
+// Geändert auf diesem Gerät = Einstellungen oder Bildgrößen weichen davon ab →
+// hochladen. Online neuer und hier nicht geändert → herunterladen.
+const WOLKE_URL = 'https://wrxlaltgtgkdomklgrlj.supabase.co';
+const WOLKE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndyeGxhbHRndGdrZG9ta2xncmxqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyNDYwMzYsImV4cCI6MjA5OTgyMjAzNn0.Bw8ch-EJb_cLYTwxHdpjUJWgoCjje3Jc32pB0yiBS8g';
+const WOLKE_BUCKET = 'woerni-sets';
+const wolke = { sb: null, uid: null, laeuft: false, nochmal: false, timer: null };
+
+function wolkeStatus(text, warnung = false) {
+  $('wolke-status').textContent = text;
+  $('wolke-status').classList.toggle('warnung', warnung);
+}
+function wolkeFehlerText(e) {
+  const roh = String(e?.message || e?.error || e || '');
+  if (/bucket not found/i.test(roh)) return 'Der Online-Speicher „woerni-sets“ ist in Supabase noch nicht eingerichtet. Bis dahin bleiben die Sets nur auf diesem Gerät.';
+  if (/row-level security|unauthorized|not authorized|403/i.test(roh)) return 'Kein Zugriff auf den Online-Speicher. Bist du in Moment mit dem Chefin-Konto angemeldet?';
+  if (!navigator.onLine) return 'Keine Internetverbindung. Die Sets werden abgeglichen, sobald du wieder online bist.';
+  return 'Online-Abgleich hat nicht geklappt. Er wird beim nächsten Öffnen erneut versucht.';
+}
+
+async function wolkeHolen(pfad) {
+  const { data, error } = await wolke.sb.storage.from(WOLKE_BUCKET).download(pfad);
+  if (error) {
+    if (/not found|404|Object not found/i.test(String(error.message || error.statusCode || ''))) return null;
+    throw error;
+  }
+  return data;
+}
+async function wolkeAblegen(pfad, blob) {
+  const { error } = await wolke.sb.storage.from(WOLKE_BUCKET).upload(pfad, blob, { upsert: true, contentType: blob.type || 'application/octet-stream', cacheControl: '0' });
+  if (error) throw error;
+}
+async function wolkeEntfernen(pfade) {
+  if (!pfade.length) return;
+  const { error } = await wolke.sb.storage.from(WOLKE_BUCKET).remove(pfade);
+  if (error) throw error;
+}
+const alsJson = obj => new Blob([JSON.stringify(obj)], { type: 'application/json' });
+
+// Bilder und Einstellungen eines Sets aus dem Gerätespeicher (das aktive aus dem Zustand)
+async function setDaten(set) {
+  let felder;
+  if (set.id === zustand.aktivesSet) felder = setFelder();
+  else felder = (await Speicher.holen('setstand-' + set.id)) || setLeer();
+  const plaetze = [...PLAETZE.map(p => p.id), ...(felder.gesten || []).map(g => g.id)];
+  const blobs = {};
+  for (const platz of plaetze) {
+    const blob = set.id === zustand.aktivesSet ? bilder[platz]?.datei : await Speicher.holen(bildSchluessel(platz, set.id));
+    if (blob) blobs[platz] = blob;
+  }
+  return { felder, blobs, standJson: JSON.stringify({ name: set.name, felder }) };
+}
+const geaendertHier = (set, d) => set.wolkeStand !== d.standJson
+  || JSON.stringify(Object.fromEntries(Object.entries(d.blobs).map(([p, b]) => [p, b.size]))) !== JSON.stringify(set.wolkeBilder || {});
+
+async function setHochladen(set, d, index) {
+  if (!set.wolkeId) set.wolkeId = set.id === 'standard' ? 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : set.id;
+  const ordner = `${wolke.uid}/${set.wolkeId}`;
+  const neu = {};
+  for (const [platz, blob] of Object.entries(d.blobs)) {
+    if ((set.wolkeBilder || {})[platz] !== blob.size) await wolkeAblegen(`${ordner}/${platz}`, blob);
+    neu[platz] = blob.size;
+  }
+  const weg = Object.keys(set.wolkeBilder || {}).filter(p => !(p in neu)).map(p => `${ordner}/${p}`);
+  await wolkeEntfernen(weg).catch(() => {});
+  const zeit = Date.now();
+  await wolkeAblegen(`${ordner}/stand.json`, alsJson({ name: set.name, felder: d.felder, geaendert: zeit }));
+  Object.assign(set, { wolkeZeit: zeit, wolkeStand: d.standJson, wolkeBilder: neu });
+  index.sets = index.sets.filter(x => x.id !== set.wolkeId);
+  index.sets.push({ id: set.wolkeId, name: set.name, geaendert: zeit });
+}
+
+async function setHerunterladen(eintrag, set) {
+  const ordner = `${wolke.uid}/${eintrag.id}`;
+  const standBlob = await wolkeHolen(`${ordner}/stand.json`);
+  if (!standBlob) return false;
+  const stand = JSON.parse(await standBlob.text());
+  const felder = setFelderPruefen(stand.felder);
+  if (!set) { set = { id: eintrag.id, name: '' }; zustand.sets.push(set); }
+  set.name = String(stand.name || eintrag.name || 'Wörni').slice(0, 40);
+  const plaetze = [...PLAETZE.map(p => p.id), ...felder.gesten.map(g => g.id)];
+  const { data: liste } = await wolke.sb.storage.from(WOLKE_BUCKET).list(ordner, { limit: 100 });
+  const vorhanden = new Set((liste || []).map(x => x.name));
+  const groessen = {};
+  for (const platz of plaetze) {
+    const schluessel = bildSchluessel(platz, set.id);
+    if (!vorhanden.has(platz)) { await Speicher.weg(schluessel).catch(() => {}); continue; }
+    const blob = await wolkeHolen(`${ordner}/${platz}`);
+    if (!blob || !/^image\//.test(blob.type)) continue;
+    await Speicher.setzen(schluessel, blob);
+    groessen[platz] = blob.size;
+  }
+  await Speicher.setzen('setstand-' + set.id, felder);
+  Object.assign(set, {
+    wolkeId: eintrag.id, wolkeZeit: Number(stand.geaendert) || eintrag.geaendert || Date.now(),
+    wolkeStand: JSON.stringify({ name: set.name, felder }), wolkeBilder: groessen
+  });
+  return true;
+}
+
+async function wolkeAbgleich() {
+  if (!wolke.uid) return;
+  if (wolke.laeuft) { wolke.nochmal = true; return; }
+  wolke.laeuft = true;
+  wolkeStatus('☁️ Wird online abgeglichen …');
+  try {
+    const indexBlob = await wolkeHolen(`${wolke.uid}/sets.json`);
+    const index = indexBlob ? JSON.parse(await indexBlob.text()) : { sets: [] };
+    if (!Array.isArray(index.sets)) index.sets = [];
+    index.sets = index.sets.filter(e => e && /^[a-z0-9]{3,40}$/i.test(e.id));
+    let indexGeaendert = false, aktivNeu = false;
+    // 1. Was hier geändert wurde, hochladen; was online neuer ist, holen
+    for (const set of [...zustand.sets]) {
+      const d = await setDaten(set);
+      const online = set.wolkeId && index.sets.find(e => e.id === set.wolkeId);
+      if (!online && set.wolkeZeit && !geaendertHier(set, d)) {
+        // war schon online und wurde am anderen Gerät gelöscht: hier auch weg
+        for (const platz of Object.keys(d.blobs)) await Speicher.weg(bildSchluessel(platz, set.id)).catch(() => {});
+        await Speicher.weg('setstand-' + set.id).catch(() => {});
+        zustand.sets = zustand.sets.filter(x => x !== set);
+        if (!zustand.sets.length) zustand.sets.push({ id: 's' + Date.now().toString(36), name: 'Wörni' });
+        if (zustand.aktivesSet === set.id) { zustand.aktivesSet = zustand.sets[0].id; aktivNeu = true; }
+        continue;
+      }
+      if (geaendertHier(set, d) || !online) {
+        if (!Object.keys(d.blobs).length && !online) continue; // leeres Set nicht hochladen
+        await setHochladen(set, d, index); indexGeaendert = true;
+      } else if (online.geaendert > (set.wolkeZeit || 0)) {
+        if (await setHerunterladen(online, set) && set.id === zustand.aktivesSet) aktivNeu = true;
+      }
+    }
+    // 2. Sets, die es nur online gibt (z. B. am anderen Gerät angelegt), holen
+    for (const eintrag of index.sets) {
+      if (zustand.sets.some(x => x.wolkeId === eintrag.id)) continue;
+      // Ein ganz leeres, noch nie abgeglichenes Set (frisches Gerät) wird ersetzt
+      const leer = zustand.sets.length === 1 && !zustand.sets[0].wolkeId && !Object.keys(bilder).length ? zustand.sets[0] : null;
+      if (await setHerunterladen(eintrag, null) && leer) {
+        zustand.sets = zustand.sets.filter(x => x !== leer);
+        if (zustand.aktivesSet === leer.id) { zustand.aktivesSet = eintrag.id; aktivNeu = true; }
+      }
+    }
+    if (indexGeaendert) await wolkeAblegen(`${wolke.uid}/sets.json`, alsJson(index));
+    clearTimeout(merkTimer);
+    await Speicher.setzen('stand', JSON.parse(JSON.stringify(zustand))).catch(() => {});
+    if (aktivNeu) await setLaden(zustand.aktivesSet, { sichern: false });
+    else setsAnzeigen();
+    const uhr = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+    wolkeStatus(`☁️ Online gesichert, auf allen Geräten gleich (zuletzt ${uhr}).`);
+  } catch (e) {
+    console.error(e);
+    wolkeStatus(wolkeFehlerText(e), true);
+  } finally {
+    wolke.laeuft = false;
+    if (wolke.nochmal) { wolke.nochmal = false; wolkePlanen(); }
+  }
+}
+
+// nach Änderungen kurz warten, damit mehrere Schritte ein Abgleich werden
+function wolkePlanen() {
+  if (!wolke.uid) return;
+  clearTimeout(wolke.timer);
+  wolke.timer = setTimeout(wolkeAbgleich, 4000);
+}
+
+async function wolkeSetLoeschen(set) {
+  if (!wolke.uid || !set.wolkeId) return;
+  try {
+    const ordner = `${wolke.uid}/${set.wolkeId}`;
+    const { data } = await wolke.sb.storage.from(WOLKE_BUCKET).list(ordner, { limit: 100 });
+    await wolkeEntfernen((data || []).map(x => `${ordner}/${x.name}`));
+    const indexBlob = await wolkeHolen(`${wolke.uid}/sets.json`);
+    const index = indexBlob ? JSON.parse(await indexBlob.text()) : { sets: [] };
+    index.sets = (index.sets || []).filter(e => e.id !== set.wolkeId);
+    await wolkeAblegen(`${wolke.uid}/sets.json`, alsJson(index));
+  } catch (e) { console.error(e); wolkeStatus(wolkeFehlerText(e), true); }
+}
+
+async function wolkeStart() {
+  if (!window.supabase?.createClient) { wolkeStatus('Online-Sicherung ist gerade nicht erreichbar (kein Internet?). Die Sets bleiben auf diesem Gerät.', true); return; }
+  try {
+    wolke.sb = wolke.sb || supabase.createClient(WOLKE_URL, WOLKE_KEY);
+    const { data } = await wolke.sb.auth.getSession();
+    let s = data?.session;
+    if (s && (s.expires_at - Date.now() / 1000) < 120) s = (await wolke.sb.auth.refreshSession().catch(() => null))?.data?.session || s;
+    const { data: u } = s ? await wolke.sb.auth.getUser() : { data: null };
+    wolke.uid = u?.user?.id || null;
+  } catch (_) { wolke.uid = null; }
+  $('wolke-anmelden').hidden = !!wolke.uid;
+  $('wolke-jetzt').hidden = !wolke.uid;
+  if (!wolke.uid) { wolkeStatus('Nicht angemeldet: Die Sets bleiben nur auf diesem Gerät. Melde dich in Moment an, dann werden sie automatisch online gesichert und sind auf Handy und Tablet gleich.'); return; }
+  await wolkeAbgleich();
+}
+$('wolke-jetzt').addEventListener('click', () => wolkeAbgleich());
+window.addEventListener('online', () => wolkePlanen());
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────
 function saetze() {
@@ -1642,6 +1855,7 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
   plaetzeAnzeigen();
   saetzeAnzeigen();
   requestAnimationFrame(schleife);
+  wolkeStart();
 })();
 </script>
 </body>

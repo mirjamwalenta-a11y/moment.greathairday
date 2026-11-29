@@ -115,6 +115,7 @@ details[open] summary{margin-bottom:8px;}
     <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
+    <p class="hinweis warnung" id="mund-warnung" hidden></p>
     <div id="plaetze" class="gruppe"></div>
     <div class="label" style="margin-top:6px;">Gesten · Hände &amp; Beine</div>
     <p class="klein">Ganze Bilder von Wörni mit anderer Hand- oder Beinhaltung, z. B. Hand hoch, Zeigefinger, Winken, Daumen hoch, ein Schritt. Pro Satz wählbar. Das Gesicht sollte an derselben Stelle sein wie bei „Mund zu“ (sonst mit „Ausrichten“ anpassen). Damit Wörni bei einer Geste weiterspricht, einmal „Mund markieren“.</p>
@@ -446,6 +447,7 @@ function platzKasten(p) {
       merken();
     }
     Speicher.weg(bildSchluessel(p.id)).catch(() => {});
+    mundAutomatisch();
     plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
   });
   kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
@@ -1179,7 +1181,10 @@ function computerAbspielen() {
   if (!liste.length) { alert('Schreib zuerst, was Wörni sagen soll.'); return; }
   synth.cancel();
   const v = stimmen.find(x => x.name === $('stimme-auswahl').value) || stimmen[0];
-  const w = { art: 'computer', liste, satz: 0, satzStart: 0, plan: null, spricht: false };
+  const jetzt = () => performance.now() / 1000;
+  // Manche Handy-Stimmen melden Anfang und Ende nicht (oder spät). Dann läuft
+  // der Mund nach dem geschätzten Plan weiter, solange das Handy spricht.
+  const w = { art: 'computer', liste, satz: 0, satzStart: 0, plan: null, spricht: false, gestartet: jetzt(), ereignis: false, plaene: [] };
   wiedergabe = w;
   liste.forEach((s, i) => {
     const u = new SpeechSynthesisUtterance(s);
@@ -1188,9 +1193,10 @@ function computerAbspielen() {
     u.rate = Math.min(2, zustand.tempo * (anp.rate || 1));
     u.pitch = Math.min(2, zustand.hoehe * (anp.pitch || 1));
     u.volume = anp.volume ?? 1;
+    w.plaene[i] = sprechPlan(s, u.rate);
     u.onstart = () => {
       if (wiedergabe !== w) return;
-      Object.assign(w, { satz: i, plan: sprechPlan(s, u.rate), satzStart: performance.now() / 1000, spricht: true });
+      Object.assign(w, { satz: i, plan: w.plaene[i], satzStart: jetzt(), spricht: true, ereignis: true });
     };
     u.onboundary = e => {
       if (wiedergabe !== w || w.satz !== i || !w.plan || (e.name && e.name !== 'word')) return;
@@ -1199,11 +1205,22 @@ function computerAbspielen() {
     };
     u.onend = u.onerror = () => {
       if (wiedergabe !== w) return;
-      w.spricht = false;
-      if (i === liste.length - 1) setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600);
+      w.ereignis = true;
+      if (i === liste.length - 1) { w.spricht = false; setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600); return; }
+      // nächster Satz beginnt gleich; meldet er seinen Anfang, wird genau nachgestellt
+      Object.assign(w, { satz: i + 1, plan: w.plaene[i + 1], satzStart: jetzt() + 0.15, spricht: true });
     };
     synth.speak(u);
   });
+  // Kein Anfang gemeldet: trotzdem loslegen
+  setTimeout(() => {
+    if (wiedergabe === w && !w.ereignis) Object.assign(w, { satz: 0, plan: w.plaene[0], satzStart: w.gestartet + 0.3, spricht: true });
+  }, 450);
+  // Ende auch ohne Meldung erkennen: das Handy spricht nicht mehr
+  const wache = setInterval(() => {
+    if (wiedergabe !== w) { clearInterval(wache); return; }
+    if (jetzt() - w.gestartet > 1.2 && !synth.speaking && !synth.pending) { clearInterval(wache); stoppen(); }
+  }, 300);
   playAnzeigen();
 }
 
@@ -1254,6 +1271,10 @@ function aktuell() {
   const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', spricht: false };
   if (!w) return ruhe;
   if (w.art === 'computer') {
+    // ohne Ereignisse der Stimme: nach dem geschätzten Plan zum nächsten Satz
+    if (!w.ereignis && w.spricht && w.plan && w.satz < w.liste.length - 1 && performance.now() / 1000 - w.satzStart > w.plan.dauer + 0.35) {
+      w.satz++; w.plan = w.plaene[w.satz]; w.satzStart = performance.now() / 1000;
+    }
     const tt = performance.now() / 1000 - w.satzStart;
     const mund = w.spricht ? planMund(w.plan, tt) : 0;
     lautGlatt += ((w.spricht ? 0.5 : 0) - lautGlatt) * 0.04;
@@ -1407,12 +1428,14 @@ function offenPasst() {
 // Läuft beim Start und nach jedem neuen Mund-Bild. Ein von früher gemerkter
 // Rahmen, der gar nicht auf dem Mund sitzt (dann bewegt sich nichts, es
 // flackert nur), wird dabei ersetzt. Ein Rahmen, der den Mund trifft, bleibt.
+let mundPruefung = 'ok';
 function mundErkennen() {
   const z = bilder.zu, h = bilder.halb || bilder.offen;
+  mundPruefung = 'ok';
   if (!z || !h) return null;
-  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) return null;
   const a = zustand.ausrichtung[bilder.halb ? 'halb' : 'offen'];
-  if (a && (a.s !== 1 || a.x || a.y)) return null;
+  if (a && (a.s !== 1 || a.x || a.y)) return null; // von Hand ausgerichtet: Rahmen von Hand
+  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) { mundPruefung = 'anders'; return null; }
   try {
     const W = 300, H = Math.round(300 * z.h / z.w);
     const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
@@ -1422,11 +1445,12 @@ function mundErkennen() {
       const i = (y * W + x) * 4;
       if (Math.abs(dz[i] - dh[i]) + Math.abs(dz[i + 1] - dh[i + 1]) + Math.abs(dz[i + 2] - dh[i + 2]) > 90) { xs.push(x); ys.push(y); }
     }
-    if (xs.length < 20) return null;
+    if (xs.length < 20) { mundPruefung = 'gleich'; return null; }
     // einzelne Ausreißer (Bildrauschen) nicht mitzählen
     const rand = v => { const t = v.slice().sort((p, q) => p - q); return [t[Math.floor(t.length * 0.03)], t[Math.floor(t.length * 0.97)]]; };
     const [l, r] = rand(xs), [o, u] = rand(ys);
-    if ((r - l) > W * 0.4 || (u - o) > H * 0.4) return null; // Bilder passen nicht übereinander
+    if ((r - l) > W * 0.4 || (u - o) > H * 0.4) { mundPruefung = 'anders'; return null; } // Bilder passen nicht übereinander
+    mundPruefung = 'ok';
     const breite = (r - l + 1) / W, hoehe = (u - o + 1) / H;
     return {
       x: (l + r + 1) / 2 / W, y: (o + u + 1) / 2 / H + hoehe * 0.15,
@@ -1434,8 +1458,17 @@ function mundErkennen() {
     };
   } catch (_) { return null; }
 }
+function mundHinweis() {
+  const el = $('mund-warnung');
+  if (!el) return;
+  el.hidden = mundPruefung === 'ok';
+  el.textContent = mundPruefung === 'gleich'
+    ? '⚠️ „Mund zu“ und „Mund halb offen“ sehen gleich aus. Dann kann sich der Mund nicht bewegen. Prüf bitte, ob bei „Mund zu“ das Bild mit geschlossenem Mund ist und bei „Mund halb offen“ das mit leicht offenem Mund.'
+    : '⚠️ „Mund zu“ und „Mund halb offen“ passen nicht übereinander (anderer Ausschnitt). Nimm zwei Bilder, die bis auf den Mund gleich sind, oder richte „Mund halb offen“ mit „Ausrichten“ aus.';
+}
 function mundAutomatisch() {
   const neu = mundErkennen();
+  mundHinweis();
   if (!neu) return false;
   const m = zustand.mund;
   const trifft = zustand.mundGesetzt && Math.abs(neu.x - m.x) < m.w / 2 && Math.abs(neu.y - m.y) < m.h / 2 && m.w < neu.w * 3 && m.h < neu.h * 3;

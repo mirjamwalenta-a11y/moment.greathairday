@@ -204,6 +204,29 @@ details[open] summary{margin-bottom:8px;}
     <p class="klein">Wörni verschieben: im Bild oben mit dem Finger ziehen. Ziehst du an der Sprechblase, verschiebst du nur die Blase.</p>
   </section>
 
+  <section class="card" id="heft-karte">
+    <div class="label">5 · Comic-Heft</div>
+    <p class="klein">Aus deinen Comic-Szenen ein Heft zum Durchblättern machen, für alle über einen Link (z. B. in der Instagram-Bio). Jede Seite bewegt sich: Die Sprechblasen erscheinen nacheinander, Wörni blinzelt und wechselt die Haltung.</p>
+    <p class="hinweis warnung" id="heft-login" hidden>Für das Heft musst du in Moment angemeldet sein. <a href="index.html" style="color:inherit;font-weight:600;">Zur Anmeldung</a></p>
+    <div id="heft-bereich" class="gruppe" hidden>
+      <div class="feld"><span class="feld-name">Heft</span><select class="eingabe" id="heft-wahl" aria-label="Heft"></select></div>
+      <div class="knoepfe"><button class="btn" id="heft-neu">＋ Neues Heft</button></div>
+      <div id="heft-details" class="gruppe" hidden>
+        <label class="feld"><span class="feld-name">Titel (steht auf dem Umschlag)</span><input class="eingabe" id="heft-titel" maxlength="60"></label>
+        <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
+        <button class="btn haupt" id="heft-seite">📖 Diese Szene als neue Seite ins Heft</button>
+        <p class="klein">Die Szene oben wird im Comic-Modus aufgenommen (dauert so lange wie die Szene) und als Seite hochgeladen. Danach Text und Bilder für die nächste Seite ändern und wieder tippen.</p>
+        <div id="heft-seiten" class="gruppe"></div>
+        <div class="knoepfe">
+          <button class="btn" id="heft-link">🔗 Link kopieren</button>
+          <a class="btn" id="heft-ansehen" target="_blank" rel="noopener" style="text-decoration:none;">Heft ansehen</a>
+        </div>
+        <p class="hinweis">Öffentlich: Wer den Link hat, kann das Heft lesen. Bitte keine Fotos oder Namen von Kund:innen ohne deren Einverständnis.</p>
+      </div>
+      <p class="klein" id="heft-status"></p>
+    </div>
+  </section>
+
   <div id="video-teil" class="gruppe" hidden>
     <button class="btn neu" id="erstellen">Video erstellen</button>
     <div id="fortschritt" class="card" hidden>
@@ -877,11 +900,181 @@ async function wolkeStart() {
   } catch (_) { wolke.uid = null; }
   $('wolke-anmelden').hidden = !!wolke.uid;
   $('wolke-jetzt').hidden = !wolke.uid;
+  heftStart();
   if (!wolke.uid) { wolkeStatus('Nicht angemeldet: Die Sets bleiben nur auf diesem Gerät. Melde dich in Moment an, dann werden sie automatisch online gesichert und sind auf Handy und Tablet gleich.'); return; }
   await wolkeAbgleich();
 }
 $('wolke-jetzt').addEventListener('click', () => wolkeAbgleich());
 window.addEventListener('online', () => wolkePlanen());
+
+
+// ── Comic-Heft (öffentlich per Link, heft.html) ──
+// Jede Seite = eine Comic-Szene als kurzes Video ohne Ton + Vorschaubild.
+// Öffentlich: Bucket „woerni-heft“ (Migration 20261130090000_woerni_heft.sql).
+// Die Liste der Hefte liegt privat bei den Sets (<uid>/hefte.json).
+const HEFT_BUCKET = 'woerni-heft';
+const heft = { liste: [], aktivId: null, daten: null, laeuft: false };
+const heftOeffentlich = pfad => `${WOLKE_URL}/storage/v1/object/public/${HEFT_BUCKET}/${pfad}`;
+const heftLink = id => new URL('heft.html?h=' + encodeURIComponent(id), location.href).href;
+const neueId = vorsilbe => vorsilbe + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('');
+
+function heftStatus(text, warnung = false) {
+  $('heft-status').textContent = text;
+  $('heft-status').style.color = warnung ? 'var(--warn)' : '';
+}
+async function heftListeSpeichern() {
+  await wolkeAblegen(`${wolke.uid}/hefte.json`, alsJson({ hefte: heft.liste }));
+}
+async function heftDatenSpeichern() {
+  heft.daten.geaendert = Date.now();
+  const { error } = await wolke.sb.storage.from(HEFT_BUCKET).upload(`hefte/${heft.aktivId}/heft.json`, alsJson(heft.daten), { upsert: true, contentType: 'application/json', cacheControl: '30' });
+  if (error) throw error;
+  const eintrag = heft.liste.find(h => h.id === heft.aktivId);
+  if (eintrag && eintrag.titel !== heft.daten.titel) { eintrag.titel = heft.daten.titel; await heftListeSpeichern(); }
+}
+function heftFehler(e) {
+  console.error(e);
+  const roh = String(e?.message || e?.error || e || '');
+  heftStatus(/bucket not found/i.test(roh) ? 'Der Heft-Speicher „woerni-heft“ ist in Supabase noch nicht eingerichtet.'
+    : /row-level security|unauthorized|403/i.test(roh) ? 'Kein Zugriff. Bist du mit dem Chefin-Konto angemeldet?'
+    : !navigator.onLine ? 'Keine Internetverbindung.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.', true);
+}
+
+function heftAnzeigen() {
+  const wahl = $('heft-wahl');
+  wahl.innerHTML = '';
+  if (!heft.liste.length) wahl.appendChild(new Option('Noch kein Heft', ''));
+  for (const h of heft.liste) { const o = new Option(h.titel || 'Ohne Titel', h.id); o.selected = h.id === heft.aktivId; wahl.appendChild(o); }
+  $('heft-details').hidden = !heft.daten;
+  if (!heft.daten) return;
+  $('heft-titel').value = heft.daten.titel || '';
+  $('heft-untertitel').value = heft.daten.untertitel || '';
+  $('heft-ansehen').href = heftLink(heft.aktivId);
+  const liste = $('heft-seiten');
+  liste.innerHTML = '';
+  heft.daten.seiten.forEach((seite, i) => {
+    const zeile = document.createElement('div');
+    zeile.className = 'teil';
+    zeile.innerHTML = `<div class="teil-kopf"><img alt=""><div class="name"></div>
+      <div class="knoepfe"><button class="btn" data-tun="hoch" aria-label="Nach vorne">↑</button><button class="btn" data-tun="runter" aria-label="Nach hinten">↓</button><button class="btn" data-tun="weg" aria-label="Seite löschen">✕</button></div></div>`;
+    zeile.querySelector('img').src = heftOeffentlich(`hefte/${heft.aktivId}/${seite.poster}`) + '?v=' + seite.id;
+    zeile.querySelector('.name').textContent = `Seite ${i + 1}`;
+    zeile.querySelector('.name').appendChild(document.createElement('small')).textContent = (seite.text || '').slice(0, 60);
+    zeile.querySelector('[data-tun="hoch"]').disabled = i === 0;
+    zeile.querySelector('[data-tun="runter"]').disabled = i === heft.daten.seiten.length - 1;
+    zeile.querySelector('[data-tun="hoch"]').onclick = () => heftSeiteVerschieben(i, -1);
+    zeile.querySelector('[data-tun="runter"]').onclick = () => heftSeiteVerschieben(i, 1);
+    zeile.querySelector('[data-tun="weg"]').onclick = () => heftSeiteLoeschen(i);
+    liste.appendChild(zeile);
+  });
+  heftStatus(heft.daten.seiten.length ? `${heft.daten.seiten.length} Seite(n). Das Heft ist über den Link für alle lesbar.` : 'Noch keine Seite. Mach oben eine Comic-Szene und tippe auf „Diese Szene als neue Seite ins Heft“.');
+}
+
+async function heftWaehlen(id) {
+  heft.aktivId = id || null;
+  heft.daten = null;
+  if (id) {
+    try {
+      const { data, error } = await wolke.sb.storage.from(HEFT_BUCKET).download(`hefte/${id}/heft.json`);
+      if (error) throw error;
+      const d = JSON.parse(await data.text());
+      heft.daten = { titel: String(d.titel || ''), untertitel: String(d.untertitel || ''), seiten: Array.isArray(d.seiten) ? d.seiten : [] };
+    } catch (e) { heftFehler(e); }
+  }
+  heftAnzeigen();
+}
+
+async function heftStart() {
+  $('heft-login').hidden = !!wolke.uid;
+  $('heft-bereich').hidden = !wolke.uid;
+  if (!wolke.uid) return;
+  try {
+    const blob = await wolkeHolen(`${wolke.uid}/hefte.json`);
+    const d = blob ? JSON.parse(await blob.text()) : { hefte: [] };
+    heft.liste = (Array.isArray(d.hefte) ? d.hefte : []).filter(h => h && /^h[a-z0-9]{8}$/.test(h.id));
+  } catch (e) { heftFehler(e); }
+  await heftWaehlen(heft.liste[0]?.id || null);
+}
+
+$('heft-wahl').addEventListener('change', e => heftWaehlen(e.target.value));
+$('heft-neu').addEventListener('click', async () => {
+  const titel = (prompt('Wie soll das Heft heißen? (z. B. Wörni erzählt)', 'Wörni erzählt') || '').trim().slice(0, 60);
+  if (!titel) return;
+  const id = neueId('h');
+  heft.liste.push({ id, titel });
+  heft.aktivId = id;
+  heft.daten = { titel, untertitel: 'Jeden Donnerstag ein Stückchen mehr', seiten: [] };
+  try { await heftDatenSpeichern(); await heftListeSpeichern(); } catch (e) { heftFehler(e); }
+  heftAnzeigen();
+});
+let heftTextTimer = null;
+for (const feld of ['titel', 'untertitel']) {
+  $('heft-' + feld).addEventListener('input', e => {
+    if (!heft.daten) return;
+    heft.daten[feld] = e.target.value.trim();
+    clearTimeout(heftTextTimer);
+    heftTextTimer = setTimeout(async () => {
+      try { await heftDatenSpeichern(); heftAnzeigen(); } catch (err) { heftFehler(err); }
+    }, 1200);
+  });
+}
+
+async function heftSeiteVerschieben(i, richtung) {
+  const s = heft.daten.seiten, j = i + richtung;
+  if (j < 0 || j >= s.length) return;
+  [s[i], s[j]] = [s[j], s[i]];
+  heftAnzeigen();
+  try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); }
+}
+async function heftSeiteLoeschen(i) {
+  if (!confirm(`Seite ${i + 1} aus dem Heft löschen?`)) return;
+  const [seite] = heft.daten.seiten.splice(i, 1);
+  heftAnzeigen();
+  try {
+    await heftDatenSpeichern();
+    await wolke.sb.storage.from(HEFT_BUCKET).remove([`hefte/${heft.aktivId}/${seite.video}`, `hefte/${heft.aktivId}/${seite.poster}`]);
+  } catch (e) { heftFehler(e); }
+}
+
+$('heft-seite').addEventListener('click', async () => {
+  if (!heft.daten || heft.laeuft) return;
+  if (zustand.stimmeArt !== 'comic') { zustand.stimmeArt = 'comic'; merken(); wahlAnzeigen(); }
+  heft.laeuft = true;
+  try {
+    heftStatus('Szene wird aufgenommen …');
+    const v = await videoAufnehmen({ bitrate: 4000000 });
+    if (!v) return;
+    // Vorschaubild: Wörni mit der ersten Sprechblase
+    zeichnen();
+    const poster = await new Promise(ok => leinwand.toBlob(ok, 'image/jpeg', 0.82));
+    const sid = neueId('s');
+    const seite = { id: sid, video: `seite-${sid}.${v.endung}`, poster: `seite-${sid}.jpg`, typ: v.typ,
+      breite: leinwand.width, hoehe: leinwand.height, text: saetze().join(' ').slice(0, 500) };
+    heftStatus('Seite wird hochgeladen …');
+    const ordner = `hefte/${heft.aktivId}`;
+    let r = await wolke.sb.storage.from(HEFT_BUCKET).upload(`${ordner}/${seite.video}`, v.blob, { contentType: v.typ, cacheControl: '31536000' });
+    if (r.error) throw r.error;
+    if (poster) {
+      r = await wolke.sb.storage.from(HEFT_BUCKET).upload(`${ordner}/${seite.poster}`, poster, { contentType: 'image/jpeg', cacheControl: '31536000' });
+      if (r.error) throw r.error;
+    }
+    heft.daten.seiten.push(seite);
+    await heftDatenSpeichern();
+    heftAnzeigen();
+    heftStatus(`✓ Seite ${heft.daten.seiten.length} ist im Heft.`);
+  } catch (e) { heftFehler(e); }
+  finally { heft.laeuft = false; }
+});
+
+$('heft-link').addEventListener('click', async e => {
+  if (!heft.aktivId) return;
+  const text = heftLink(heft.aktivId), knopf = e.currentTarget;
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) { prompt('Link zum Kopieren:', text); return; }
+  const alt = knopf.textContent;
+  knopf.textContent = '✓ Kopiert';
+  setTimeout(() => { knopf.textContent = alt; }, 1800);
+});
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────
 function saetze() {
@@ -1922,13 +2115,15 @@ for (const [id, setzen] of [
 // ── Video erstellen (nur mit eigener Aufnahme) ──
 const NACHLAUF = 0.8;
 let ergebnisUrl = null, ergebnisDatei = null;
-$('erstellen').addEventListener('click', async () => {
+// Nimmt die Szene als Video auf (Comic ohne Ton oder mit eigener Aufnahme).
+// Gibt { blob, typ, endung } zurück, oder null, wenn es nicht geht.
+async function videoAufnehmen({ bitrate = 8000000 } = {}) {
   const comic = zustand.stimmeArt === 'comic';
-  if (!bilder.zu || (!comic && !stimme)) { alert(comic ? 'Dafür brauchst du das Bild „Mund zu“.' : 'Dafür brauchst du das Bild „Mund zu“ und eine Aufnahme.'); return; }
-  if (comic && !saetze().length) { alert('Schreib zuerst, was in den Sprechblasen stehen soll.'); return; }
+  if (!bilder.zu || (!comic && !stimme)) { alert(comic ? 'Dafür brauchst du das Bild „Mund zu“.' : 'Dafür brauchst du das Bild „Mund zu“ und eine Aufnahme.'); return null; }
+  if (comic && !saetze().length) { alert('Schreib zuerst, was in den Sprechblasen stehen soll.'); return null; }
   if (!window.MediaRecorder || !leinwand.captureStream) {
     alert('Dieser Browser kann leider keine Videos erstellen. Bitte Safari (iPhone/iPad) oder Chrome (Android) in der neuesten Version verwenden.');
-    return;
+    return null;
   }
   stoppen();
   if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
@@ -1939,13 +2134,13 @@ $('erstellen').addEventListener('click', async () => {
   const strom = leinwand.captureStream(30);
   if (!comic) strom.addTrack(ziel.stream.getAudioTracks()[0]);
   let rec;
-  try { rec = new MediaRecorder(strom, { mimeType: mime || undefined, videoBitsPerSecond: 8000000 }); }
-  catch (e) { alert('Das Video konnte nicht erstellt werden: ' + e.message); return; }
+  try { rec = new MediaRecorder(strom, { mimeType: mime || undefined, videoBitsPerSecond: bitrate }); }
+  catch (e) { alert('Das Video konnte nicht erstellt werden: ' + e.message); return null; }
   const stuecke = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) stuecke.push(e.data); };
   let sperre = null;
   try { sperre = await navigator.wakeLock?.request('screen'); } catch (_) {}
-  for (const id of ['erstellen', 'play']) $(id).disabled = true;
+  for (const id of ['erstellen', 'play', 'heft-seite']) $(id).disabled = true;
   $('ergebnis').hidden = true;
   $('fortschritt').hidden = false;
   $('balken').style.width = '0';
@@ -1977,12 +2172,18 @@ $('erstellen').addEventListener('click', async () => {
   stoppen();
   strom.getVideoTracks().forEach(t => t.stop());
   try { await sperre?.release(); } catch (_) {}
-  for (const id of ['erstellen', 'play']) $(id).disabled = false;
+  for (const id of ['erstellen', 'play', 'heft-seite']) $(id).disabled = false;
   $('fortschritt').hidden = true;
 
   const typ = (rec.mimeType || mime || 'video/mp4').split(';')[0];
   const endung = typ.includes('mp4') ? 'mp4' : 'webm';
-  const blob = new Blob(stuecke, { type: typ });
+  return { blob: new Blob(stuecke, { type: typ }), typ, endung };
+}
+
+$('erstellen').addEventListener('click', async () => {
+  const v = await videoAufnehmen();
+  if (!v) return;
+  const { blob, typ, endung } = v;
   if (ergebnisUrl) URL.revokeObjectURL(ergebnisUrl);
   ergebnisUrl = URL.createObjectURL(blob);
   const stempel = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');

@@ -66,8 +66,9 @@ textarea.eingabe{resize:vertical;min-height:110px;line-height:1.45;}
 .balken{height:8px;background:var(--gold-light);border-radius:4px;overflow:hidden;}
 .balken div{height:100%;width:0;background:var(--gold);transition:width .2s;}
 .ergebnis video{width:100%;align-self:center;border-radius:12px;background:var(--ink);}
-.satz{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:13px;line-height:1.35;}
+.satz{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.35;border-top:1px solid var(--line);padding-top:8px;}
 .satz select{width:auto;padding:5px 8px;font-size:13px;}
+.satz .knoepfe{gap:6px;}
 details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--gold-ink);}
 details[open] summary{margin-bottom:8px;}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
@@ -96,13 +97,26 @@ details[open] summary{margin-bottom:8px;}
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
     <div id="plaetze" class="gruppe"></div>
+    <div class="label" style="margin-top:6px;">Gesten · Hände &amp; Beine</div>
+    <p class="klein">Ganze Bilder von Wörni mit anderer Hand- oder Beinhaltung, z. B. Hand hoch, Zeigefinger, Winken, Daumen hoch, ein Schritt. Pro Satz wählbar. Das Gesicht sollte an derselben Stelle sein wie bei „Mund zu“ (sonst mit „Ausrichten“ anpassen). Damit Wörni bei einer Geste weiterspricht, einmal „Mund markieren“.</p>
+    <div id="gesten" class="gruppe"></div>
+    <div class="knoepfe">
+      <button class="btn" id="geste-neu">＋ Geste hinzufügen</button>
+      <button class="btn" id="mund-markieren">👄 Mund markieren</button>
+    </div>
+    <div id="mund-regler" class="gruppe" hidden>
+      <label class="feld"><span class="reihe"><span class="feld-name">Breite</span><span class="wert" id="mund-b-wert"></span></span>
+        <input type="range" id="mund-b" min="0.05" max="0.6" step="0.005"></label>
+      <label class="feld"><span class="reihe"><span class="feld-name">Höhe</span><span class="wert" id="mund-h-wert"></span></span>
+        <input type="range" id="mund-h" min="0.03" max="0.4" step="0.005"></label>
+    </div>
     <p class="hinweis warnung" id="speicher-fehler" hidden>Deine Bilder können auf diesem Gerät nicht gemerkt werden (zu wenig Speicher oder privates Fenster). Es funktioniert trotzdem, nur sind die Bilder weg, wenn die App zugeht.</p>
   </section>
 
   <section class="card">
     <div class="label">2 · Was sagt Wörni?</div>
     <textarea class="eingabe" id="text" maxlength="1200" aria-label="Text, den Wörni spricht"></textarea>
-    <p class="klein">Jeder Satz bekommt seine eigene Sprechblase. Für jeden Satz kannst du eine Mimik wählen, sobald du dafür ein Bild hast.</p>
+    <p class="klein">Jeder Satz bekommt seine eigene Sprechblase. Für jeden Satz wählst du eine Bewegung (z. B. Hüpfen) und, sobald du die Bilder dafür hast, eine Mimik und eine Geste.</p>
     <div id="saetze" class="gruppe"></div>
   </section>
 
@@ -139,12 +153,18 @@ details[open] summary{margin-bottom:8px;}
     <div class="feld"><span class="feld-name">Format</span>
       <div class="chips" data-wahl="format"><button data-wert="post" aria-pressed="true">Post 4:5</button><button data-wert="reel" aria-pressed="false">Reel 9:16</button><button data-wert="quadrat" aria-pressed="false">Quadrat</button></div></div>
     <div class="feld"><span class="feld-name">Text im Bild</span>
-      <div class="chips" data-wahl="textArt"><button data-wert="rechts" aria-pressed="true">Sprechblase rechts</button><button data-wert="links" aria-pressed="false">Sprechblase links</button><button data-wert="untertitel" aria-pressed="false">Untertitel</button><button data-wert="ohne" aria-pressed="false">Ohne Text</button></div></div>
+      <div class="chips" data-wahl="textArt"><button data-wert="blase" aria-pressed="true">Sprechblase</button><button data-wert="untertitel" aria-pressed="false">Untertitel</button><button data-wert="ohne" aria-pressed="false">Ohne Text</button></div></div>
+    <div id="blase-teil" class="gruppe">
+      <label class="feld"><span class="reihe"><span class="feld-name">Größe der Sprechblase</span><span class="wert" id="blase-wert"></span></span>
+        <input type="range" id="blase-groesse" min="0.6" max="1.5" step="0.01"></label>
+      <p class="klein" id="blase-info"></p>
+      <div class="knoepfe"><button class="btn" id="blase-auto">Automatisch platzieren</button></div>
+    </div>
     <div class="feld"><span class="feld-name">Bewegung</span>
       <div class="chips" data-wahl="bewegung"><button data-wert="ruhig" aria-pressed="false">Ruhig</button><button data-wert="normal" aria-pressed="true">Normal</button><button data-wert="lebhaft" aria-pressed="false">Lebhaft</button></div></div>
     <label class="feld"><span class="reihe"><span class="feld-name">Größe von Wörni</span><span class="wert" id="figur-wert"></span></span>
       <input type="range" id="figur-groesse" min="0.5" max="1.6" step="0.01"></label>
-    <p class="klein">Wörni verschieben: im Bild oben mit dem Finger ziehen.</p>
+    <p class="klein">Wörni verschieben: im Bild oben mit dem Finger ziehen. Ziehst du an der Sprechblase, verschiebst du nur die Blase.</p>
   </section>
 
   <div id="video-teil" class="gruppe" hidden>
@@ -202,13 +222,22 @@ const STIMM_ANPASSUNG = {
   fluestern: { pitch: 0.95, rate: 0.9, volume: 0.55 }, weinen: { pitch: 0.9, rate: 0.85 }
 };
 const NEUTRAL = { s: 1, x: 0, y: 0 };
+// Körper-Bewegung je Satz (wirkt auf die ganze Figur)
+const AKTIONEN = { normal: 'Normal', huepfen: 'Hüpfen', nicken: 'Nicken', schuetteln: 'Kopf schütteln', wippen: 'Hin und her' };
+const MAX_GESTEN = 8;
 
 const zustand = {
-  format: 'post', textArt: 'rechts', bewegung: 'normal', stimmeArt: 'computer',
+  format: 'post', textArt: 'blase', bewegung: 'normal', stimmeArt: 'computer',
   text: 'Servus, ich bin Wörni! Welche Tipps ich habe, verrate ich euch nach und nach. Jeden Donnerstag ein Stückchen mehr.',
-  mimiken: {}, figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
+  mimiken: {}, gestenJeSatz: {}, aktionen: {},
+  gesten: [], naechsteGeste: 1,
+  figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
+  mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },   // Anteil von „Mund zu“
+  blasen: {}, blasenGroesse: 1,                 // Blasen-Mitte je Format (Anteil), leer = automatisch
   tempo: 1, hoehe: 0.9, stimmeName: '', aufnahmeName: ''
 };
+let mundModus = false;       // Mund wird gerade markiert
+const allePlaetze = () => [...PLAETZE, ...zustand.gesten.map(g => ({ id: g.id, name: g.name || 'Geste', info: 'Geste', geste: true }))];
 const bilder = {};          // platz → { img, w, h, url, datei }
 let hintergrund = '#C9C9C9'; // aus den Ecken von „Mund zu“
 let stimme = null;           // { buffer, analyse, datei }
@@ -285,73 +314,135 @@ function eckenFarbe(img) {
   } catch (_) { return '#C9C9C9'; }
 }
 
-function plaetzeAnzeigen() {
-  const ziel = $('plaetze');
-  ziel.innerHTML = '';
-  for (const p of PLAETZE) {
-    const b = bilder[p.id];
-    const kasten = document.createElement('div');
-    kasten.className = 'teil';
-    kasten.innerHTML = `<div class="teil-kopf">
-        ${b ? `<img alt="">` : '<div class="leer"></div>'}
-        <div class="name">${p.name}<small>${p.info}</small></div>
-        <div class="knoepfe">
-          <label class="btn">${b ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
-          ${b && p.id !== 'zu' ? `<button class="btn" data-tun="ausrichten">${ausrichten === p.id ? 'Fertig' : 'Ausrichten'}</button>` : ''}
-          ${b ? '<button class="btn" data-tun="weg" aria-label="Entfernen">✕</button>' : ''}
-        </div></div>`;
-    if (b) kasten.querySelector('img').src = b.url;
-    if (ausrichten === p.id) {
-      const a = zustand.ausrichtung[p.id] || { ...NEUTRAL };
-      const regler = document.createElement('div');
-      regler.className = 'gruppe';
-      regler.innerHTML = `<label class="feld"><span class="reihe"><span class="feld-name">Größe</span><span class="wert">${Math.round(a.s * 100)} %</span></span>
-          <input type="range" min="0.3" max="5" step="0.01" value="${a.s}"></label>
-        <div class="knoepfe"><button class="btn" data-tun="zuruecksetzen">Zurücksetzen</button></div>`;
-      const r = regler.querySelector('input'), wert = regler.querySelector('.wert');
-      r.addEventListener('input', () => {
-        zustand.ausrichtung[p.id] = { ...(zustand.ausrichtung[p.id] || NEUTRAL), s: Number(r.value) };
-        wert.textContent = Math.round(r.value * 100) + ' %';
-        merken();
-      });
-      regler.querySelector('[data-tun="zuruecksetzen"]').addEventListener('click', () => {
-        zustand.ausrichtung[p.id] = { ...NEUTRAL };
-        merken(); plaetzeAnzeigen();
-      });
-      kasten.appendChild(regler);
-    }
-    kasten.querySelector('input[type=file]').addEventListener('change', async e => {
-      const f = e.target.files[0];
-      e.target.value = '';
-      if (!f) return;
-      try { await bildLaden(p.id, f); }
-      catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
-      Speicher.setzen('bild-' + p.id, f).catch(speicherFehler);
-      plaetzeAnzeigen(); saetzeAnzeigen();
+// Eine Zeile je Bild: Vorschau, Name, Wählen / Ausrichten / Entfernen
+function platzKasten(p) {
+  const b = bilder[p.id];
+  const kasten = document.createElement('div');
+  kasten.className = 'teil';
+  kasten.innerHTML = `<div class="teil-kopf">
+      ${b ? `<img alt="">` : '<div class="leer"></div>'}
+      <div class="name">${p.geste ? '' : p.name}<small>${p.geste ? '' : p.info}</small></div>
+      <div class="knoepfe">
+        <label class="btn">${b ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
+        ${b && p.id !== 'zu' ? `<button class="btn" data-tun="ausrichten">${ausrichten === p.id ? 'Fertig' : 'Ausrichten'}</button>` : ''}
+        ${b || p.geste ? '<button class="btn" data-tun="weg" aria-label="Entfernen">✕</button>' : ''}
+      </div></div>`;
+  if (b) kasten.querySelector('img').src = b.url;
+  if (p.geste) {
+    const name = document.createElement('input');
+    name.className = 'eingabe';
+    name.maxLength = 30;
+    name.placeholder = 'Name, z. B. Hand hoch';
+    name.value = p.name === 'Geste' ? '' : p.name;
+    name.setAttribute('aria-label', 'Name der Geste');
+    name.style.padding = '6px 8px';
+    name.style.fontSize = '14px';
+    name.addEventListener('input', () => {
+      const g = zustand.gesten.find(x => x.id === p.id);
+      if (g) g.name = name.value.trim();
+      merken();
+      clearTimeout(textTimer);
+      textTimer = setTimeout(saetzeAnzeigen, 300);
     });
-    kasten.querySelector('[data-tun="weg"]')?.addEventListener('click', () => {
-      URL.revokeObjectURL(bilder[p.id].url);
-      delete bilder[p.id];
-      if (ausrichten === p.id) ausrichten = null;
-      Speicher.weg('bild-' + p.id).catch(() => {});
-      plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
-    });
-    kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
-      ausrichten = ausrichten === p.id ? null : p.id;
-      if (ausrichten) { stoppen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
-      plaetzeAnzeigen(); ausrichtenHinweis();
-    });
-    ziel.appendChild(kasten);
+    const feld = kasten.querySelector('.name');
+    feld.style.flex = '1';
+    feld.style.minWidth = '0';
+    feld.replaceChildren(name);
   }
+  if (ausrichten === p.id) {
+    const a = zustand.ausrichtung[p.id] || { ...NEUTRAL };
+    const regler = document.createElement('div');
+    regler.className = 'gruppe';
+    regler.innerHTML = `<label class="feld"><span class="reihe"><span class="feld-name">Größe</span><span class="wert">${Math.round(a.s * 100)} %</span></span>
+        <input type="range" min="0.3" max="5" step="0.01" value="${a.s}"></label>
+      <div class="knoepfe"><button class="btn" data-tun="zuruecksetzen">Zurücksetzen</button></div>`;
+    const r = regler.querySelector('input'), wert = regler.querySelector('.wert');
+    r.addEventListener('input', () => {
+      zustand.ausrichtung[p.id] = { ...(zustand.ausrichtung[p.id] || NEUTRAL), s: Number(r.value) };
+      wert.textContent = Math.round(r.value * 100) + ' %';
+      merken();
+    });
+    regler.querySelector('[data-tun="zuruecksetzen"]').addEventListener('click', () => {
+      zustand.ausrichtung[p.id] = { ...NEUTRAL };
+      merken(); plaetzeAnzeigen();
+    });
+    kasten.appendChild(regler);
+  }
+  kasten.querySelector('input[type=file]').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try { await bildLaden(p.id, f); }
+    catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
+    Speicher.setzen('bild-' + p.id, f).catch(speicherFehler);
+    plaetzeAnzeigen(); saetzeAnzeigen();
+  });
+  kasten.querySelector('[data-tun="weg"]')?.addEventListener('click', () => {
+    if (p.geste && !confirm('Diese Geste entfernen?')) return;
+    if (bilder[p.id]) URL.revokeObjectURL(bilder[p.id].url);
+    delete bilder[p.id];
+    if (ausrichten === p.id) ausrichten = null;
+    if (p.geste) {
+      zustand.gesten = zustand.gesten.filter(g => g.id !== p.id);
+      delete zustand.ausrichtung[p.id];
+      merken();
+    }
+    Speicher.weg('bild-' + p.id).catch(() => {});
+    plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
+  });
+  kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
+    ausrichten = ausrichten === p.id ? null : p.id;
+    if (ausrichten) { stoppen(); mundModusSetzen(false); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
+    plaetzeAnzeigen(); ausrichtenHinweis();
+  });
+  return kasten;
 }
+
+function plaetzeAnzeigen() {
+  $('plaetze').replaceChildren(...PLAETZE.map(platzKasten));
+  $('gesten').replaceChildren(...allePlaetze().filter(p => p.geste).map(platzKasten));
+  $('geste-neu').disabled = zustand.gesten.length >= MAX_GESTEN;
+}
+
+$('geste-neu').addEventListener('click', () => {
+  if (zustand.gesten.length >= MAX_GESTEN) return;
+  zustand.gesten.push({ id: 'geste' + zustand.naechsteGeste++, name: '' });
+  merken(); plaetzeAnzeigen();
+  $('gesten').lastElementChild?.querySelector('input.eingabe')?.focus();
+});
 
 function ausrichtenHinweis() {
-  const p = PLAETZE.find(x => x.id === ausrichten);
-  $('ausrichten-hinweis').hidden = !p;
+  const p = allePlaetze().find(x => x.id === ausrichten);
+  $('ausrichten-hinweis').hidden = !p && !mundModus;
   if (p) $('ausrichten-hinweis').textContent = `„${p.name}“ liegt halb durchsichtig über „Mund zu“. Mit dem Finger verschieben, mit zwei Fingern oder dem Regler „Größe“ vergrößern, bis beide Gesichter genau übereinander liegen.`;
+  else if (mundModus) $('ausrichten-hinweis').textContent = 'Schieb den Rahmen mit dem Finger auf Wörnis Mund und stell Breite und Höhe unten so ein, dass der ganze Mund (offen) hineinpasst. Bei Gesten wird nur dieser Bereich bewegt.';
 }
 
-// ── Sätze & Mimik ───────────────────────────
+// ── Mund markieren (für Gesten) ─────────────
+function mundModusSetzen(an) {
+  mundModus = an;
+  if (an) { ausrichten = null; stoppen(); }
+  $('mund-markieren').textContent = an ? '✓ Mund fertig' : '👄 Mund markieren';
+  $('mund-markieren').classList.toggle('aktiv', an);
+  $('mund-regler').hidden = !an;
+  mundReglerAnzeigen();
+  ausrichtenHinweis();
+}
+function mundReglerAnzeigen() {
+  $('mund-b').value = zustand.mund.w; $('mund-b-wert').textContent = Math.round(zustand.mund.w * 100) + ' %';
+  $('mund-h').value = zustand.mund.h; $('mund-h-wert').textContent = Math.round(zustand.mund.h * 100) + ' %';
+}
+$('mund-markieren').addEventListener('click', () => {
+  if (!mundModus && !bilder.zu) { alert('Wähl zuerst das Bild „Mund zu“.'); return; }
+  if (mundModus) zustand.mundGesetzt = true;
+  mundModusSetzen(!mundModus);
+  merken();
+  if (mundModus) { plaetzeAnzeigen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
+});
+$('mund-b').addEventListener('input', e => { zustand.mund.w = Number(e.target.value); mundReglerAnzeigen(); merken(); });
+$('mund-h').addEventListener('input', e => { zustand.mund.h = Number(e.target.value); mundReglerAnzeigen(); merken(); });
+
+// ── Sätze, Mimik, Geste, Bewegung ───────────
 function saetze() {
   const out = [];
   for (const zeile of zustand.text.split(/\n+/)) {
@@ -363,30 +454,42 @@ function saetze() {
   return out;
 }
 const mimikVon = s => (zustand.mimiken[s] && bilder[zustand.mimiken[s]]) ? zustand.mimiken[s] : 'normal';
+const gesteVon = s => (zustand.gestenJeSatz[s] && bilder[zustand.gestenJeSatz[s]]) ? zustand.gestenJeSatz[s] : null;
+const aktionVon = s => AKTIONEN[zustand.aktionen[s]] ? zustand.aktionen[s] : 'normal';
+
+function auswahl(name, optionen, wert, aendern) {
+  const wahl = document.createElement('select');
+  wahl.className = 'eingabe';
+  wahl.setAttribute('aria-label', name);
+  for (const [w, n] of optionen) {
+    const o = new Option(n, w);
+    o.selected = w === wert;
+    wahl.appendChild(o);
+  }
+  wahl.addEventListener('change', () => { aendern(wahl.value); merken(); });
+  return wahl;
+}
 
 function saetzeAnzeigen() {
   const ziel = $('saetze');
   ziel.innerHTML = '';
   const mimiken = PLAETZE.filter(p => p.mimik && bilder[p.id]);
-  if (!mimiken.length) return;
+  const gesten = allePlaetze().filter(p => p.geste && bilder[p.id]);
   for (const s of saetze()) {
     const zeile = document.createElement('div');
     zeile.className = 'satz';
     const text = document.createElement('span');
     text.textContent = s;
-    const wahl = document.createElement('select');
-    wahl.className = 'eingabe';
-    wahl.setAttribute('aria-label', 'Mimik für diesen Satz');
-    for (const [wert, name] of [['normal', 'Normal'], ...mimiken.map(p => [p.id, p.name])]) {
-      const o = new Option(name, wert);
-      o.selected = mimikVon(s) === wert;
-      wahl.appendChild(o);
-    }
-    wahl.addEventListener('change', () => {
-      if (wahl.value === 'normal') delete zustand.mimiken[s]; else zustand.mimiken[s] = wahl.value;
-      merken();
-    });
-    zeile.append(text, wahl);
+    const knoepfe = document.createElement('div');
+    knoepfe.className = 'knoepfe';
+    const setzen = (karte, standard) => v => { if (v === standard) delete zustand[karte][s]; else zustand[karte][s] = v; };
+    knoepfe.appendChild(auswahl('Bewegung für diesen Satz', Object.entries(AKTIONEN).map(([w, n]) => [w, n === 'Normal' ? 'Bewegung: normal' : n]),
+      aktionVon(s), setzen('aktionen', 'normal')));
+    if (mimiken.length) knoepfe.appendChild(auswahl('Mimik für diesen Satz', [['normal', 'Mimik: normal'], ...mimiken.map(p => [p.id, p.name])],
+      mimikVon(s), setzen('mimiken', 'normal')));
+    if (gesten.length) knoepfe.appendChild(auswahl('Geste für diesen Satz', [['', 'Ohne Geste'], ...gesten.map(p => [p.id, p.name])],
+      gesteVon(s) || '', setzen('gestenJeSatz', '')));
+    zeile.append(text, knoepfe);
     ziel.appendChild(zeile);
   }
 }
@@ -658,6 +761,7 @@ function playAnzeigen() {
 $('play').addEventListener('click', () => {
   if (wiedergabe) { stoppen(); return; }
   if (!bilder.zu) { alert('Wähl zuerst das Bild „Mund zu“.'); return; }
+  if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
   ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
   if (zustand.stimmeArt === 'aufnahme') {
     if (!stimme) { alert('Nimm zuerst deine Stimme auf oder wähl eine Aufnahme.'); return; }
@@ -669,13 +773,14 @@ $('play').addEventListener('click', () => {
 let lautGlatt = 0;
 function aktuell() {
   const w = wiedergabe;
-  const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', spricht: false };
+  const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', spricht: false };
   if (!w) return ruhe;
   if (w.art === 'computer') {
     const tt = performance.now() / 1000 - w.satzStart;
     const mund = w.spricht ? planMund(w.plan, tt) : 0;
     lautGlatt += (mund / 2 - lautGlatt) * 0.25;
-    return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(w.liste[w.satz] || ''), spricht: w.spricht };
+    const s = w.liste[w.satz] || '';
+    return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(s), geste: gesteVon(s), aktion: aktionVon(s), spricht: w.spricht };
   }
   const tt = actx.currentTime - w.start;
   const f = Math.floor(tt * 100), an = stimme.analyse;
@@ -683,31 +788,67 @@ function aktuell() {
   let satz = 0;
   w.zeiten.forEach((z, i) => { if (tt >= z.von - 0.15) satz = i; });
   const z = w.zeiten[satz];
+  const imSatz = z && tt >= z.von - 0.15 && tt <= z.bis + 0.3;
+  const s = w.liste[satz] || '';
   return {
     mund: drin ? an.mund[f] : 0, laut: drin ? Math.min(1, an.laut[f]) : 0, satz,
-    mimik: z && tt >= z.von - 0.15 && tt <= z.bis + 0.3 ? mimikVon(w.liste[satz]) : 'normal', spricht: drin
+    mimik: imSatz ? mimikVon(s) : 'normal', geste: imSatz ? gesteVon(s) : null, aktion: imSatz ? aktionVon(s) : 'normal', spricht: drin
   };
 }
 
 // ── Zeichnen ────────────────────────────────
-function bildZeichnen(platz, f, alpha) {
+function bildZeichnen(platz, f, alpha, k = ctx) {
   const b = bilder[platz];
   if (!b) return;
   const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
   const w = f.bw * a.s, h = w * b.h / b.w;
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(b.img, f.links + f.bw / 2 + a.x * f.bw - w / 2, f.oben + f.bh / 2 + a.y * f.bw - h / 2, w, h);
-  ctx.globalAlpha = 1;
+  k.globalAlpha = alpha;
+  k.drawImage(b.img, f.links + f.bw / 2 + a.x * f.bw - w / 2, f.oben + f.bh / 2 + a.y * f.bw - h / 2, w, h);
+  k.globalAlpha = 1;
 }
 
-function rundesRechteck(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+// Mundpunkt und -größe in Leinwand-Koordinaten (ohne Bewegung)
+function mundOrt(f) {
+  const m = zustand.mund;
+  return { x: f.links + m.x * f.bw, y: f.oben + m.y * f.bh, rx: m.w * f.bw / 2, ry: m.h * f.bh / 2 };
+}
+
+// Bei einer Geste: Mund aus „zu/halb/offen“ weich in das Gesten-Bild einblenden
+const ueber = document.createElement('canvas'), uk = ueber.getContext('2d');
+function mundEinblenden(platz, f) {
+  if (!bilder[platz] || !ctx.getTransform) return;
+  if (ueber.width !== leinwand.width || ueber.height !== leinwand.height) { ueber.width = leinwand.width; ueber.height = leinwand.height; }
+  uk.setTransform(1, 0, 0, 1, 0, 0);
+  uk.clearRect(0, 0, ueber.width, ueber.height);
+  uk.setTransform(ctx.getTransform());
+  const m = mundOrt(f);
+  uk.save();
+  uk.beginPath();
+  uk.rect(m.x - m.rx, m.y - m.ry, m.rx * 2, m.ry * 2);
+  uk.clip();
+  bildZeichnen(platz, f, 1, uk);
+  uk.globalCompositeOperation = 'destination-in';
+  uk.translate(m.x, m.y);
+  uk.scale(m.rx, m.ry);
+  const g = uk.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.65, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  uk.fillStyle = g;
+  uk.fillRect(-1, -1, 2, 2);
+  uk.restore();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(ueber, 0, 0);
+  ctx.restore();
+}
+
+function rundesRechteck(x, y, w, h, r, k = ctx) {
+  k.beginPath();
+  k.moveTo(x + r, y);
+  k.arcTo(x + w, y, x + w, y + h, r);
+  k.arcTo(x + w, y + h, x, y + h, r);
+  k.arcTo(x, y + h, x, y, r);
+  k.arcTo(x, y, x + w, y, r);
+  k.closePath();
 }
 
 function umbrechen(text, maxB) {
@@ -722,13 +863,53 @@ function umbrechen(text, maxB) {
   return zeilen;
 }
 
-function textZeichnen(satz, W, H) {
-  if (zustand.textArt === 'ohne' || !satz) return;
-  let groesse = Math.round(W * 0.05);
+// Maße einer Sprechblase für einen Satz
+function blasenMasse(satz, W) {
+  const faktor = zustand.blasenGroesse;
+  let groesse = Math.round(W * 0.05 * faktor);
+  const breite = Math.min(W * 0.8, W * 0.38 * faktor);
   ctx.font = `600 ${groesse}px ${SANS}`;
+  let zeilen = umbrechen(satz, breite);
+  if (zeilen.length > 6) { groesse = Math.round(groesse * 0.8); ctx.font = `600 ${groesse}px ${SANS}`; zeilen = umbrechen(satz, breite); }
+  const zh = groesse * 1.3, innen = groesse * 0.9;
+  return { zeilen, groesse, zh, innen, bw: Math.max(...zeilen.map(z => ctx.measureText(z).width)) + innen * 2, bh: zeilen.length * zh + innen * 2 };
+}
+
+// Automatischer Platz: möglichst nicht aufs Gesicht, nah am Mund, lieber oberhalb
+let blasenCache = { schluessel: '', ort: null };
+function blasenPlatz(W, H, f, bw, bh) {
+  const m = mundOrt(f);
+  const schluessel = [W, H, Math.round(f.links), Math.round(f.oben), Math.round(f.bw), Math.round(bw), Math.round(bh), Math.round(m.x), Math.round(m.y), Math.round(m.rx)].join('|');
+  if (blasenCache.schluessel === schluessel) return blasenCache.ort;
+  const gw = Math.max(m.rx * 2 * 3.4, f.bw * 0.25);
+  const gesicht = { x: m.x - gw / 2, y: m.y - gw * 0.95, w: gw, h: gw * 1.25 };
+  const figur = { x: f.links, y: f.oben, w: f.bw, h: f.bh };
+  const ueberlapp = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const rand = W * 0.03, flaeche = bw * bh;
+  let bester = { x: W / 2, y: H * 0.15 }, punkte = Infinity;
+  for (let i = 0; i <= 10; i++) {
+    for (let j = 0; j <= 14; j++) {
+      const cx = bw + 2 * rand >= W ? W / 2 : rand + bw / 2 + (W - 2 * rand - bw) * i / 10;
+      const cy = bh + 2 * rand >= H ? H / 2 : rand + bh / 2 + (H - 2 * rand - bh) * j / 14;
+      const r = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+      const p = 30 * ueberlapp(r, gesicht) / flaeche + ueberlapp(r, figur) / flaeche
+        + 0.6 * Math.hypot(cx - m.x, cy - m.y) / W + (cy > m.y ? 0.3 : 0);
+      if (p < punkte) { punkte = p; bester = { x: cx, y: cy }; }
+    }
+  }
+  blasenCache = { schluessel, ort: bester };
+  return bester;
+}
+
+let letzteBlase = null;   // { x, y, w, h } zum Anfassen
+function textZeichnen(satz, liste, W, H, f) {
+  letzteBlase = null;
+  if (zustand.textArt === 'ohne' || !satz) return;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (zustand.textArt === 'untertitel') {
+    const groesse = Math.round(W * 0.05);
+    ctx.font = `600 ${groesse}px ${SANS}`;
     const zeilen = umbrechen(satz, W * 0.8);
     const zh = groesse * 1.3, bh = zeilen.length * zh + groesse, bw = Math.max(...zeilen.map(z => ctx.measureText(z).width)) + groesse * 1.4;
     const y = H * 0.93 - bh;
@@ -739,30 +920,46 @@ function textZeichnen(satz, W, H) {
     zeilen.forEach((z, i) => ctx.fillText(z, W / 2, y + groesse / 2 + zh * (i + 0.5)));
     return;
   }
-  // Sprechblase wie im Comic: weiß, dicker dunkler Rand, Spitze zur Figur
-  let zeilen = umbrechen(satz, W * 0.38);
-  if (zeilen.length > 6) { groesse = Math.round(groesse * 0.8); ctx.font = `600 ${groesse}px ${SANS}`; zeilen = umbrechen(satz, W * 0.38); }
-  const zh = groesse * 1.3, innen = groesse * 0.9;
-  const bw = Math.max(...zeilen.map(z => ctx.measureText(z).width)) + innen * 2;
-  const bh = zeilen.length * zh + innen * 2;
-  const rechts = zustand.textArt === 'rechts';
-  const x = rechts ? W * 0.95 - bw : W * 0.05, y = H * 0.06;
-  const spitzeX = rechts ? x + bw * 0.25 : x + bw * 0.75;
+  // Sprechblase wie im Comic: weiß, dicker dunkler Rand, Spitze zeigt auf den Mund
+  const alle = liste.map(s => blasenMasse(s, W));
+  const groesste = { bw: Math.max(...alle.map(a => a.bw)), bh: Math.max(...alle.map(a => a.bh)) };
+  const b = blasenMasse(satz, W);
+  const eigen = zustand.blasen[zustand.format];
+  const mitte = eigen ? { x: eigen.x * W, y: eigen.y * H } : blasenPlatz(W, H, f, groesste.bw, groesste.bh);
+  const x = Math.min(W - b.bw - 4, Math.max(4, mitte.x - b.bw / 2));
+  const y = Math.min(H - b.bh - 4, Math.max(4, mitte.y - b.bh / 2));
+  letzteBlase = { x, y, w: b.bw, h: b.bh };
   const rand = Math.round(W * 0.006);
-  ctx.lineWidth = rand;
-  ctx.strokeStyle = '#1C1B19';
-  ctx.fillStyle = '#fff';
+  const radius = Math.min(b.groesse * 1.1, b.bh / 2);
+
+  // Spitze: vom Rand der Blase Richtung Mund
+  const m = mundOrt(f);
+  const cx = x + b.bw / 2, cy = y + b.bh / 2;
+  const dx = m.x - cx, dy = m.y - cy, d = Math.hypot(dx, dy);
+  let spitze = null;
+  if (d > 1) {
+    const ux = dx / d, uy = dy / d;
+    const t = Math.min(Math.abs(ux) > 1e-6 ? (b.bw / 2) / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? (b.bh / 2) / Math.abs(uy) : Infinity);
+    const rest = d - t - Math.max(m.rx, m.ry) * 0.6;
+    if (rest > b.groesse * 0.4) {
+      const laenge = Math.min(b.groesse * 1.6, rest * 0.6);
+      const ex = cx + ux * (t - b.groesse * 0.6), ey = cy + uy * (t - b.groesse * 0.6);
+      const breit = b.groesse * 0.55;
+      spitze = [[ex - uy * breit, ey + ux * breit], [cx + ux * (t + laenge), cy + uy * (t + laenge)], [ex + uy * breit, ey - ux * breit]];
+    }
+  }
+  const spitzePfad = () => { ctx.beginPath(); ctx.moveTo(...spitze[0]); ctx.lineTo(...spitze[1]); ctx.lineTo(...spitze[2]); ctx.closePath(); };
   ctx.lineJoin = 'round';
-  rundesRechteck(x, y, bw, bh, groesse * 1.1);
-  ctx.fill(); ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(spitzeX - groesse * 0.6, y + bh - rand);
-  ctx.lineTo(spitzeX + (rechts ? -groesse * 0.4 : groesse * 0.4), y + bh + groesse * 1.1);
-  ctx.lineTo(spitzeX + groesse * 0.6, y + bh - rand);
-  ctx.fill(); ctx.stroke();
-  ctx.fillRect(spitzeX - groesse * 0.6 + rand, y + bh - rand * 2.5, groesse * 1.2 - rand * 2, rand * 2);
+  ctx.strokeStyle = '#1C1B19';
+  ctx.lineWidth = rand * 2;
+  rundesRechteck(x, y, b.bw, b.bh, radius); ctx.stroke();
+  if (spitze) { spitzePfad(); ctx.stroke(); }
+  ctx.fillStyle = '#fff';
+  rundesRechteck(x, y, b.bw, b.bh, radius); ctx.fill();
+  if (spitze) { spitzePfad(); ctx.fill(); }
+  ctx.font = `600 ${b.groesse}px ${SANS}`;
   ctx.fillStyle = '#1C1B19';
-  zeilen.forEach((z, i) => ctx.fillText(z, x + bw / 2, y + innen + zh * (i + 0.5)));
+  b.zeilen.forEach((z, i) => ctx.fillText(z, x + b.bw / 2, y + b.innen + b.zh * (i + 0.5)));
 }
 
 // Blinzeln in unregelmäßigen Abständen
@@ -775,6 +972,7 @@ function zeichnen() {
   ctx.fillRect(0, 0, W, H);
   const z = bilder.zu;
   if (!z) {
+    letzteBlase = null;
     ctx.fillStyle = '#5B5750';
     ctx.font = `600 ${Math.round(W * 0.045)}px ${SANS}`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -782,11 +980,12 @@ function zeichnen() {
     return;
   }
   const info = aktuell();
-  let platz = 'zu';
+  const mundBild = info.mund === 2 ? (bilder.offen ? 'offen' : bilder.halb ? 'halb' : 'zu')
+    : info.mund === 1 ? (bilder.halb ? 'halb' : bilder.offen ? 'offen' : 'zu') : 'zu';
+  let platz = mundBild, mitMund = false;
   if (info.mimik !== 'normal') platz = info.mimik;
-  else if (info.mund === 2) platz = bilder.offen ? 'offen' : bilder.halb ? 'halb' : 'zu';
-  else if (info.mund === 1) platz = bilder.halb ? 'halb' : bilder.offen ? 'offen' : 'zu';
-  else if (bilder.blinzeln && blinzelt(zeit) && !ausrichten) platz = 'blinzeln';
+  else if (info.geste) { platz = info.geste; mitMund = zustand.mundGesetzt; }
+  else if (info.mund === 0 && bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus) platz = 'blinzeln';
 
   const fit = Math.min(W / z.w, H / z.h) * zustand.figur.s;
   const bw = z.w * fit, bh = z.h * fit;
@@ -795,7 +994,7 @@ function zeichnen() {
   letzteFigur = f;
 
   // Bewegung: Atmen, leichtes Wiegen, beim Sprechen Wippen
-  const k = ausrichten ? 0 : BEWEGUNG[zustand.bewegung];
+  const k = ausrichten || mundModus ? 0 : BEWEGUNG[zustand.bewegung];
   const l = info.laut;
   let rot = k * (0.006 * Math.sin(zeit * 0.9) + l * 0.012 * Math.sin(zeit * 3.1));
   let sk = 1 + k * 0.006 * Math.sin(zeit * 1.7);
@@ -804,6 +1003,12 @@ function zeichnen() {
   if (info.mimik === 'schreien') { dx += k * (Math.sin(zeit * 37) + Math.sin(zeit * 23)) * 0.002 * bw; sk *= 1.015; }
   if (info.mimik === 'fluestern') rot += k * 0.015;
   if (info.mimik === 'weinen') dy += k * Math.sin(zeit * 9) * 0.002 * bh;
+  // Körper-Bewegung des Satzes (auch bei „Ruhig“ gut sichtbar)
+  const ka = Math.max(k, 0.7) * (k ? 1 : 0);
+  if (info.aktion === 'huepfen') dy -= ka * Math.abs(Math.sin(zeit * 6)) * 0.05 * bh;
+  if (info.aktion === 'nicken') { dy += ka * Math.sin(zeit * 7) * 0.012 * bh; rot += ka * Math.sin(zeit * 7) * 0.006; }
+  if (info.aktion === 'schuetteln') rot += ka * Math.sin(zeit * 10) * 0.02;
+  if (info.aktion === 'wippen') { dx += ka * Math.sin(zeit * 3) * 0.03 * bw; rot += ka * Math.sin(zeit * 3) * 0.02; }
 
   const fussY = f.oben + bh;
   ctx.save();
@@ -815,13 +1020,31 @@ function zeichnen() {
   ctx.rect(f.links, f.oben, bw, bh);
   ctx.clip();
   bildZeichnen(platz, f, 1);
+  if (mitMund) mundEinblenden(mundBild, f);
   if (ausrichten) bildZeichnen(ausrichten, f, 0.55);
   ctx.restore();
 
+  if (mundModus) {
+    const m = mundOrt(f);
+    ctx.save();
+    ctx.lineWidth = Math.round(W * 0.007);
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.setLineDash([W * 0.018, W * 0.012]);
+    ctx.strokeStyle = '#1C1B19';
+    ctx.stroke();
+    ctx.restore();
+    letzteBlase = null;
+    return;
+  }
   if (!ausrichten) {
     const liste = wiedergabe ? wiedergabe.liste : saetze();
-    textZeichnen(liste[info.satz] || '', W, H);
-  }
+    textZeichnen(liste[info.satz] || '', liste, W, H, f);
+  } else letzteBlase = null;
 }
 
 function schleife() { zeichnen(); requestAnimationFrame(schleife); }
@@ -834,40 +1057,64 @@ function formatSetzen() {
 }
 
 // ── Ziehen & Zoomen auf der Bühne ───────────
+// Je nach Lage: Bild ausrichten, Mund-Rahmen, Sprechblase oder ganze Figur
 const finger = new Map();
-let zugStart = null;
+let zug = null;
 leinwand.addEventListener('pointerdown', e => {
   if (!bilder.zu) return;
   leinwand.setPointerCapture(e.pointerId);
   finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  zugStart = null;
+  if (finger.size > 1) return;
+  const r = leinwand.getBoundingClientRect(), mass = leinwand.width / r.width;
+  const px = (e.clientX - r.left) * mass, py = (e.clientY - r.top) * mass;
+  const bl = letzteBlase;
+  const ziel = mundModus ? 'mund' : ausrichten ? 'bild'
+    : bl && px >= bl.x && px <= bl.x + bl.w && py >= bl.y && py <= bl.y + bl.h ? 'blase' : 'figur';
+  zug = { ziel, bewegt: false };
+  if (ziel === 'blase' && !zustand.blasen[zustand.format]) {
+    zustand.blasen[zustand.format] = { x: (bl.x + bl.w / 2) / leinwand.width, y: (bl.y + bl.h / 2) / leinwand.height };
+  }
 });
 leinwand.addEventListener('pointermove', e => {
-  if (!finger.has(e.pointerId) || !letzteFigur) return;
+  if (!finger.has(e.pointerId) || !letzteFigur || !zug) return;
   const alt = finger.get(e.pointerId);
   const r = leinwand.getBoundingClientRect(), mass = leinwand.width / r.width;
-  const ziel = ausrichten ? (zustand.ausrichtung[ausrichten] ||= { ...NEUTRAL }) : null;
-  if (finger.size === 2 && ziel) {
+  const bildZiel = zug.ziel === 'bild' ? (zustand.ausrichtung[ausrichten] ||= { ...NEUTRAL }) : null;
+  if (finger.size === 2 && bildZiel) {
     const [a, b] = [...finger.values()];
     const vorher = Math.hypot(a.x - b.x, a.y - b.y);
     finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const [c, d] = [...finger.values()];
     const nachher = Math.hypot(c.x - d.x, c.y - d.y);
-    if (vorher > 10) ziel.s = Math.min(5, Math.max(0.3, ziel.s * nachher / vorher));
+    if (vorher > 10) bildZiel.s = Math.min(5, Math.max(0.3, bildZiel.s * nachher / vorher));
   } else if (finger.size === 1) {
     const ddx = (e.clientX - alt.x) * mass, ddy = (e.clientY - alt.y) * mass;
     finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ziel) { ziel.x += ddx / letzteFigur.bw; ziel.y += ddy / letzteFigur.bw; }
-    else { zustand.figur.x += ddx / leinwand.width; zustand.figur.y += ddy / leinwand.height; }
+    const W = leinwand.width, H = leinwand.height, f = letzteFigur;
+    if (bildZiel) { bildZiel.x += ddx / f.bw; bildZiel.y += ddy / f.bw; }
+    else if (zug.ziel === 'mund') { zustand.mund.x += ddx / f.bw; zustand.mund.y += ddy / f.bh; }
+    else if (zug.ziel === 'blase') { const bl = zustand.blasen[zustand.format], lb = letzteBlase || { w: 0, h: 0 };
+      bl.x = Math.min(1 - lb.w / 2 / W, Math.max(lb.w / 2 / W, bl.x + ddx / W));
+      bl.y = Math.min(1 - lb.h / 2 / H, Math.max(lb.h / 2 / H, bl.y + ddy / H));
+    }
+    else { zustand.figur.x += ddx / W; zustand.figur.y += ddy / H; }
   }
-  zugStart = true;
+  zug.bewegt = true;
 });
 const loslassen = e => {
   finger.delete(e.pointerId);
-  if (zugStart && !finger.size) { merken(); if (ausrichten) plaetzeAnzeigen(); }
+  if (finger.size || !zug) return;
+  if (zug.bewegt) { merken(); if (zug.ziel === 'bild') plaetzeAnzeigen(); }
+  zug = null;
+  wahlAnzeigen();
 };
 leinwand.addEventListener('pointerup', loslassen);
 leinwand.addEventListener('pointercancel', loslassen);
+
+$('blase-auto').addEventListener('click', () => {
+  delete zustand.blasen[zustand.format];
+  merken(); wahlAnzeigen();
+});
 
 // ── Großansicht (z. B. für eine Bildschirmaufnahme) ──
 $('gross').addEventListener('click', () => {
@@ -887,6 +1134,13 @@ function wahlAnzeigen() {
   $('tempo').value = zustand.tempo; $('tempo-wert').textContent = Math.round(zustand.tempo * 100) + ' %';
   $('hoehe').value = zustand.hoehe; $('hoehe-wert').textContent = Math.round(zustand.hoehe * 100) + ' %';
   $('figur-groesse').value = zustand.figur.s; $('figur-wert').textContent = Math.round(zustand.figur.s * 100) + ' %';
+  $('blase-teil').hidden = zustand.textArt !== 'blase';
+  $('blase-groesse').value = zustand.blasenGroesse; $('blase-wert').textContent = Math.round(zustand.blasenGroesse * 100) + ' %';
+  const eigen = !!zustand.blasen[zustand.format];
+  $('blase-info').textContent = eigen
+    ? 'Du hast die Sprechblase selbst verschoben. Sie bleibt in diesem Format an dieser Stelle.'
+    : 'Die Sprechblase sucht sich automatisch einen Platz neben dem Gesicht, die Spitze zeigt zum Mund. Zum Verschieben im Bild an der Blase ziehen.';
+  $('blase-auto').hidden = !eigen;
   stimmeAnzeigen();
 }
 document.querySelectorAll('[data-wahl]').forEach(gruppe => {
@@ -900,7 +1154,8 @@ document.querySelectorAll('[data-wahl]').forEach(gruppe => {
   });
 });
 for (const [id, setzen] of [
-  ['tempo', v => { zustand.tempo = v; }], ['hoehe', v => { zustand.hoehe = v; }], ['figur-groesse', v => { zustand.figur.s = v; }]
+  ['tempo', v => { zustand.tempo = v; }], ['hoehe', v => { zustand.hoehe = v; }], ['figur-groesse', v => { zustand.figur.s = v; }],
+  ['blase-groesse', v => { zustand.blasenGroesse = v; }]
 ]) $(id).addEventListener('input', e => { setzen(Number(e.target.value)); merken(); wahlAnzeigen(); });
 
 // ── Video erstellen (nur mit eigener Aufnahme) ──
@@ -913,6 +1168,7 @@ $('erstellen').addEventListener('click', async () => {
     return;
   }
   stoppen();
+  if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
   ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
   const a = tonKontext();
   const ziel = a.createMediaStreamDestination();
@@ -984,8 +1240,9 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
 (async () => {
   try {
     const stand = await Speicher.holen('stand');
-    if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur } });
-    for (const p of PLAETZE) {
+    if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur }, mund: { ...zustand.mund, ...stand.mund } });
+    if (zustand.textArt === 'rechts' || zustand.textArt === 'links') zustand.textArt = 'blase'; // ältere Version
+    for (const p of allePlaetze()) {
       const f = await Speicher.holen('bild-' + p.id);
       if (f) try { await bildLaden(p.id, f); } catch (_) {}
     }

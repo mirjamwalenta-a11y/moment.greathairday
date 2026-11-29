@@ -546,6 +546,7 @@ async function setLaden(id, { sichern = true } = {}) {
   for (const p of allePlaetze()) {
     try { const f = await Speicher.holen(bildSchluessel(p.id)); if (f) await bildLaden(p.id, f); } catch (_) {}
   }
+  mundAutomatisch();
   merken();
   setsAnzeigen(); wahlAnzeigen(); plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis(); mundReglerAnzeigen();
 }
@@ -1403,35 +1404,47 @@ function offenPasst() {
 }
 
 // Mund automatisch finden: wo unterscheiden sich „Mund zu“ und „halb offen“?
-function mundAutomatisch() {
+// Läuft beim Start und nach jedem neuen Mund-Bild. Ein von früher gemerkter
+// Rahmen, der gar nicht auf dem Mund sitzt (dann bewegt sich nichts, es
+// flackert nur), wird dabei ersetzt. Ein Rahmen, der den Mund trifft, bleibt.
+function mundErkennen() {
   const z = bilder.zu, h = bilder.halb || bilder.offen;
-  if (!z || !h || zustand.mundGesetzt) return false;
-  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) return false;
+  if (!z || !h) return null;
+  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) return null;
   const a = zustand.ausrichtung[bilder.halb ? 'halb' : 'offen'];
-  if (a && (a.s !== 1 || a.x || a.y)) return false;
+  if (a && (a.s !== 1 || a.x || a.y)) return null;
   try {
     const W = 300, H = Math.round(300 * z.h / z.w);
     const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
     const dz = lesen(z.img), dh = lesen(h.img);
-    let l = W, r = -1, o = H, u = -1, n = 0;
+    const xs = [], ys = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
-      if (Math.abs(dz[i] - dh[i]) + Math.abs(dz[i + 1] - dh[i + 1]) + Math.abs(dz[i + 2] - dh[i + 2]) > 90) {
-        n++; if (x < l) l = x; if (x > r) r = x; if (y < o) o = y; if (y > u) u = y;
-      }
+      if (Math.abs(dz[i] - dh[i]) + Math.abs(dz[i + 1] - dh[i + 1]) + Math.abs(dz[i + 2] - dh[i + 2]) > 90) { xs.push(x); ys.push(y); }
     }
-    // kein Unterschied oder zu viel (Bilder passen nicht übereinander): nichts setzen
-    if (r < 0 || n < 20 || (r - l) > W * 0.4 || (u - o) > H * 0.4) return false;
+    if (xs.length < 20) return null;
+    // einzelne Ausreißer (Bildrauschen) nicht mitzählen
+    const rand = v => { const t = v.slice().sort((p, q) => p - q); return [t[Math.floor(t.length * 0.03)], t[Math.floor(t.length * 0.97)]]; };
+    const [l, r] = rand(xs), [o, u] = rand(ys);
+    if ((r - l) > W * 0.4 || (u - o) > H * 0.4) return null; // Bilder passen nicht übereinander
     const breite = (r - l + 1) / W, hoehe = (u - o + 1) / H;
-    zustand.mund = {
+    return {
       x: (l + r + 1) / 2 / W, y: (o + u + 1) / 2 / H + hoehe * 0.15,
-      w: Math.min(0.6, breite * 1.5), h: Math.min(0.4, hoehe * 2)
+      w: Math.min(0.6, Math.max(0.05, breite * 1.5)), h: Math.min(0.4, Math.max(0.03, hoehe * 2))
     };
-    zustand.mundGesetzt = true;
-    zustand.nurMund = true;
-    merken();
-    return true;
-  } catch (_) { return false; }
+  } catch (_) { return null; }
+}
+function mundAutomatisch() {
+  const neu = mundErkennen();
+  if (!neu) return false;
+  const m = zustand.mund;
+  const trifft = zustand.mundGesetzt && Math.abs(neu.x - m.x) < m.w / 2 && Math.abs(neu.y - m.y) < m.h / 2 && m.w < neu.w * 3 && m.h < neu.h * 3;
+  if (trifft) { if (!zustand.nurMund) { zustand.nurMund = true; merken(); } return false; }
+  zustand.mund = neu;
+  zustand.mundGesetzt = true;
+  zustand.nurMund = true;
+  merken();
+  return true;
 }
 
 function rundesRechteck(x, y, w, h, r, k = ctx) {

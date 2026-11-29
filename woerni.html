@@ -135,6 +135,7 @@ details[open] summary{margin-bottom:8px;}
         <input type="range" id="tempo" min="0.6" max="1.4" step="0.05"></label>
       <label class="feld"><span class="reihe"><span class="feld-name">Tonhöhe</span><span class="wert" id="hoehe-wert"></span></span>
         <input type="range" id="hoehe" min="0.5" max="1.5" step="0.05"></label>
+      <p class="klein">Klingt die Stimme zittrig oder blechern? Tonhöhe auf 100 % lassen und eine andere Stimme probieren. Stimmen mit „Netzwerk“ oder „online“ im Namen klingen oft natürlicher.</p>
       <p class="hinweis" id="computer-hinweis">Mit ▶ spricht Wörni sofort. Die Computerstimme lässt der Browser aber nicht ins Video aufnehmen. Für ein Video mit Ton: Bildschirmaufnahme am Handy starten, ⛶ Großansicht öffnen und ▶ tippen. Oder oben „Eigene Aufnahme“ wählen.</p>
       <p class="hinweis warnung" id="keine-stimme" hidden>Dieses Gerät hat keine deutsche Computerstimme. Wähl „Eigene Aufnahme“.</p>
     </div>
@@ -219,9 +220,10 @@ const PLAETZE = [
   { id: 'weinen', name: 'Weinen', info: 'Mimik für einen Satz', mimik: true }
 ];
 // Computerstimme je Mimik etwas anders
+// Nur Tempo und Lautstärke: eine verstellte Tonhöhe lässt viele Handy-Stimmen zittern
 const STIMM_ANPASSUNG = {
-  lachen: { pitch: 1.1, rate: 1.05 }, schreien: { pitch: 1.15, rate: 1.1 },
-  fluestern: { pitch: 0.95, rate: 0.9, volume: 0.55 }, weinen: { pitch: 0.9, rate: 0.85 }
+  lachen: { rate: 1.05 }, schreien: { rate: 1.1 },
+  fluestern: { rate: 0.9, volume: 0.55 }, weinen: { rate: 0.85 }
 };
 const NEUTRAL = { s: 1, x: 0, y: 0 };
 // Körper-Bewegung je Satz (wirkt auf die ganze Figur)
@@ -236,7 +238,7 @@ const zustand = {
   figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
   mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },   // Anteil von „Mund zu“
   blasen: {}, blasenGroesse: 1,                 // Blasen-Mitte je Format (Anteil), leer = automatisch
-  tempo: 1, hoehe: 0.9, stimmeName: '', aufnahmeName: ''
+  tempo: 1, hoehe: 1, stimmeName: '', aufnahmeName: ''
 };
 let mundModus = false;       // Mund wird gerade markiert
 const allePlaetze = () => [...PLAETZE, ...zustand.gesten.map(g => ({ id: g.id, name: g.name || 'Geste', info: 'Geste', geste: true }))];
@@ -1353,6 +1355,7 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
     const stand = await Speicher.holen('stand');
     if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur }, mund: { ...zustand.mund, ...stand.mund } });
     if (zustand.textArt === 'rechts' || zustand.textArt === 'links') zustand.textArt = 'blase'; // ältere Version
+    if (zustand.hoehe === 0.9) zustand.hoehe = 1; // alter Standard, klang zittrig
     for (const p of allePlaetze()) {
       const f = await Speicher.holen('bild-' + p.id);
       if (f) try { await bildLaden(p.id, f); } catch (_) {}

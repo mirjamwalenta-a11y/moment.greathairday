@@ -115,6 +115,7 @@ details[open] summary{margin-bottom:8px;}
     <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
+    <p class="hinweis warnung" id="mund-warnung" hidden></p>
     <div id="plaetze" class="gruppe"></div>
     <div class="label" style="margin-top:6px;">Gesten · Hände &amp; Beine</div>
     <p class="klein">Ganze Bilder von Wörni mit anderer Hand- oder Beinhaltung, z. B. Hand hoch, Zeigefinger, Winken, Daumen hoch, ein Schritt. Pro Satz wählbar. Das Gesicht sollte an derselben Stelle sein wie bei „Mund zu“ (sonst mit „Ausrichten“ anpassen). Damit Wörni bei einer Geste weiterspricht, einmal „Mund markieren“.</p>
@@ -446,6 +447,7 @@ function platzKasten(p) {
       merken();
     }
     Speicher.weg(bildSchluessel(p.id)).catch(() => {});
+    mundAutomatisch();
     plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
   });
   kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
@@ -1135,7 +1137,7 @@ $('stimme-testen').addEventListener('click', () => {
 // blendet weich dazwischen. zeit[i] = Startzeit von Zeichen i, damit die
 // Wort-Ereignisse der Stimme den Plan nachjustieren können.
 function sprechPlan(text, rate) {
-  const silbe = 0.2 / rate, ev = [], zeit = new Array(text.length + 1);
+  const silbe = 0.26 / rate, ev = [], zeit = new Array(text.length + 1);
   let t = 0;
   const teile = text.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || [];
   let pos = 0;
@@ -1149,7 +1151,7 @@ function sprechPlan(text, rate) {
       for (const g of gruppen) {
         const weit = /[aäoö]/.test(g) || g === 'au' || g === 'ei';
         ev.push({ t, m: weit ? 2 : 1.5 });
-        ev.push({ t: t + silbe * 0.6, m: 0.15 });
+        ev.push({ t: t + silbe * 0.6, m: 0.6 });
         t += silbe;
       }
     } else {
@@ -1167,7 +1169,7 @@ function sprechPlan(text, rate) {
 function planMund(plan, tt) {
   if (!plan || tt < 0) return 0;
   // Stimme langsamer als geschätzt: im Silbentakt weiter bewegen
-  if (tt >= plan.dauer) return 0.8 + 0.8 * Math.sin(tt * Math.PI * 2 * 4.5);
+  if (tt >= plan.dauer) return 1.1 + 0.6 * Math.sin(tt * Math.PI * 2 * 3.5);
   let lo = 0, hi = plan.ev.length - 1;
   while (lo < hi) { const mi = (lo + hi + 1) >> 1; if (plan.ev[mi].t <= tt) lo = mi; else hi = mi - 1; }
   return plan.ev[lo].m;
@@ -1179,7 +1181,10 @@ function computerAbspielen() {
   if (!liste.length) { alert('Schreib zuerst, was Wörni sagen soll.'); return; }
   synth.cancel();
   const v = stimmen.find(x => x.name === $('stimme-auswahl').value) || stimmen[0];
-  const w = { art: 'computer', liste, satz: 0, satzStart: 0, plan: null, spricht: false };
+  const jetzt = () => performance.now() / 1000;
+  // Manche Handy-Stimmen melden Anfang und Ende nicht (oder spät). Dann läuft
+  // der Mund nach dem geschätzten Plan weiter, solange das Handy spricht.
+  const w = { art: 'computer', liste, satz: 0, satzStart: 0, plan: null, spricht: false, gestartet: jetzt(), ereignis: false, plaene: [] };
   wiedergabe = w;
   liste.forEach((s, i) => {
     const u = new SpeechSynthesisUtterance(s);
@@ -1188,22 +1193,35 @@ function computerAbspielen() {
     u.rate = Math.min(2, zustand.tempo * (anp.rate || 1));
     u.pitch = Math.min(2, zustand.hoehe * (anp.pitch || 1));
     u.volume = anp.volume ?? 1;
+    w.plaene[i] = sprechPlan(s, u.rate);
     u.onstart = () => {
       if (wiedergabe !== w) return;
-      Object.assign(w, { satz: i, plan: sprechPlan(s, u.rate), satzStart: performance.now() / 1000, spricht: true });
+      Object.assign(w, { satz: i, plan: w.plaene[i], satzStart: jetzt(), spricht: true, ereignis: true });
     };
     u.onboundary = e => {
       if (wiedergabe !== w || w.satz !== i || !w.plan || (e.name && e.name !== 'word')) return;
       const t = w.plan.zeit[e.charIndex];
-      if (t != null) w.satzStart = performance.now() / 1000 - t;
+      // weich nachstellen statt springen (sonst zuckt der Mund bei jedem Wort)
+      if (t != null) { const ziel = performance.now() / 1000 - t; if (Math.abs(ziel - w.satzStart) > 0.08) w.satzStart += (ziel - w.satzStart) * 0.5; }
     };
     u.onend = u.onerror = () => {
       if (wiedergabe !== w) return;
-      w.spricht = false;
-      if (i === liste.length - 1) setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600);
+      w.ereignis = true;
+      if (i === liste.length - 1) { w.spricht = false; setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600); return; }
+      // nächster Satz beginnt gleich; meldet er seinen Anfang, wird genau nachgestellt
+      Object.assign(w, { satz: i + 1, plan: w.plaene[i + 1], satzStart: jetzt() + 0.15, spricht: true });
     };
     synth.speak(u);
   });
+  // Kein Anfang gemeldet: trotzdem loslegen
+  setTimeout(() => {
+    if (wiedergabe === w && !w.ereignis) Object.assign(w, { satz: 0, plan: w.plaene[0], satzStart: w.gestartet + 0.3, spricht: true });
+  }, 450);
+  // Ende auch ohne Meldung erkennen: das Handy spricht nicht mehr
+  const wache = setInterval(() => {
+    if (wiedergabe !== w) { clearInterval(wache); return; }
+    if (jetzt() - w.gestartet > 1.2 && !synth.speaking && !synth.pending) { clearInterval(wache); stoppen(); }
+  }, 300);
   playAnzeigen();
 }
 
@@ -1254,6 +1272,10 @@ function aktuell() {
   const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', spricht: false };
   if (!w) return ruhe;
   if (w.art === 'computer') {
+    // ohne Ereignisse der Stimme: nach dem geschätzten Plan zum nächsten Satz
+    if (!w.ereignis && w.spricht && w.plan && w.satz < w.liste.length - 1 && performance.now() / 1000 - w.satzStart > w.plan.dauer + 0.35) {
+      w.satz++; w.plan = w.plaene[w.satz]; w.satzStart = performance.now() / 1000;
+    }
     const tt = performance.now() / 1000 - w.satzStart;
     const mund = w.spricht ? planMund(w.plan, tt) : 0;
     lautGlatt += ((w.spricht ? 0.5 : 0) - lautGlatt) * 0.04;
@@ -1332,12 +1354,13 @@ function mundOrt(f) {
 }
 
 // Mund aus „zu/halb/offen“ weich über das aktuelle Bild legen
-function mundEinblenden(platz, f, alpha = 1) {
+const mundEinblenden = (platz, f, alpha = 1) => bereichEinblenden(platz, f, alpha, zustand.mund);
+// m = Bereich { x, y, w, h } als Anteil von „Mund zu“ (Mitte, Breite, Höhe)
+function bereichEinblenden(platz, f, alpha, m) {
   const b = bilder[platz], z = bilder.zu;
-  if (!b || !z || alpha <= 0.01) return;
+  if (!b || !z || !m || alpha <= 0.01) return;
   const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
-  const m = zustand.mund;
-  const sprite = vorbereitet(['mund', platz, b.url, a.s, a.x, a.y, m.x, m.y, m.w, m.h].join('|'), () => {
+  const sprite = vorbereitet(['bereich', platz, b.url, a.s, a.x, a.y, m.x, m.y, m.w, m.h].join('|'), () => {
     // alles in Einheiten von Wörnis Bildbreite (bw = 1)
     const bhn = z.h / z.w, sw = a.s, sh = a.s * b.h / b.w;
     const links = 0.5 + a.x - sw / 2, oben = bhn / 2 + a.y - sh / 2;
@@ -1358,17 +1381,57 @@ function mundEinblenden(platz, f, alpha = 1) {
     k.fillRect(-1, -1, 2, 2);
     return c;
   });
-  const o = mundOrt(f);
+  const ox = f.links + m.x * f.bw, oy = f.oben + m.y * f.bh, rx = m.w * f.bw / 2, ry = m.h * f.bh / 2;
   ctx.globalAlpha = Math.min(1, alpha);
-  ctx.drawImage(sprite, o.x - o.rx, o.y - o.ry, o.rx * 2, o.ry * 2);
+  ctx.drawImage(sprite, ox - rx, oy - ry, rx * 2, ry * 2);
   ctx.globalAlpha = 1;
+}
+
+// Augen-Bereich aus dem Unterschied „Mund zu“ / „Augen zu“. So wird beim
+// Blinzeln nur der Bereich um die Augen getauscht; Gemini verändert beim
+// Bearbeiten oft das ganze Bild ein wenig, das würde sonst flackern.
+let augenCache = { schluessel: '', box: null };
+function augenBereich() {
+  const z = bilder.zu, e = bilder.blinzeln;
+  if (!z || !e) return null;
+  const a = zustand.ausrichtung.blinzeln;
+  const schluessel = [z.url, e.url, a?.s, a?.x, a?.y].join('|');
+  if (augenCache.schluessel === schluessel) return augenCache.box;
+  let box = null;
+  try {
+    if (Math.abs(z.w / z.h - e.w / e.h) < 0.01 && !(a && (a.s !== 1 || a.x || a.y))) {
+      const W = 300, H = Math.round(300 * z.h / z.w);
+      const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
+      const dz = lesen(z.img), de = lesen(e.img);
+      const xs = [], ys = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        if (Math.abs(dz[i] - de[i]) + Math.abs(dz[i + 1] - de[i + 1]) + Math.abs(dz[i + 2] - de[i + 2]) > 90) { xs.push(x); ys.push(y); }
+      }
+      if (xs.length >= 10) {
+        const rand = v => { const t = v.slice().sort((p, q) => p - q); return [t[Math.floor(t.length * 0.05)], t[Math.floor(t.length * 0.95)]]; };
+        const [l, r] = rand(xs), [o, u] = rand(ys);
+        if ((r - l) < W * 0.5 && (u - o) < H * 0.3) {
+          box = { x: (l + r + 1) / 2 / W, y: (o + u + 1) / 2 / H, w: Math.min(0.7, (r - l + 1) / W * 1.4), h: Math.min(0.4, (u - o + 1) / H * 2.2) };
+        }
+      }
+    }
+  } catch (_) { box = null; }
+  augenCache = { schluessel, box };
+  return box;
+}
+
+// Blinzeln: kurz und weich (Lider gehen in ~0,18 s zu und wieder auf)
+function blinzelAnteil(t) {
+  const phase = p => { const x = p / 0.18; return x < 1 ? Math.sin(Math.PI * x) : 0; };
+  return Math.max(phase(t % 4.3), phase((t + 1.7) % 6.1));
 }
 
 // Wie weit der Mund gerade offen ist (0 … 2), weich nachgeführt, damit die
 // Bilder ineinander übergehen statt zu springen
 let mundGlatt = 0;
 function mundAnteile(ziel) {
-  mundGlatt += (ziel - mundGlatt) * 0.6;
+  mundGlatt += (ziel - mundGlatt) * 0.3;
   if (Math.abs(ziel - mundGlatt) < 0.02) mundGlatt = ziel;
   const m = mundGlatt;
   const offenOk = bilder.offen && offenPasst();
@@ -1407,12 +1470,14 @@ function offenPasst() {
 // Läuft beim Start und nach jedem neuen Mund-Bild. Ein von früher gemerkter
 // Rahmen, der gar nicht auf dem Mund sitzt (dann bewegt sich nichts, es
 // flackert nur), wird dabei ersetzt. Ein Rahmen, der den Mund trifft, bleibt.
+let mundPruefung = 'ok';
 function mundErkennen() {
   const z = bilder.zu, h = bilder.halb || bilder.offen;
+  mundPruefung = 'ok';
   if (!z || !h) return null;
-  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) return null;
   const a = zustand.ausrichtung[bilder.halb ? 'halb' : 'offen'];
-  if (a && (a.s !== 1 || a.x || a.y)) return null;
+  if (a && (a.s !== 1 || a.x || a.y)) return null; // von Hand ausgerichtet: Rahmen von Hand
+  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) { mundPruefung = 'anders'; return null; }
   try {
     const W = 300, H = Math.round(300 * z.h / z.w);
     const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
@@ -1422,11 +1487,12 @@ function mundErkennen() {
       const i = (y * W + x) * 4;
       if (Math.abs(dz[i] - dh[i]) + Math.abs(dz[i + 1] - dh[i + 1]) + Math.abs(dz[i + 2] - dh[i + 2]) > 90) { xs.push(x); ys.push(y); }
     }
-    if (xs.length < 20) return null;
+    if (xs.length < 20) { mundPruefung = 'gleich'; return null; }
     // einzelne Ausreißer (Bildrauschen) nicht mitzählen
     const rand = v => { const t = v.slice().sort((p, q) => p - q); return [t[Math.floor(t.length * 0.03)], t[Math.floor(t.length * 0.97)]]; };
     const [l, r] = rand(xs), [o, u] = rand(ys);
-    if ((r - l) > W * 0.4 || (u - o) > H * 0.4) return null; // Bilder passen nicht übereinander
+    if ((r - l) > W * 0.4 || (u - o) > H * 0.4) { mundPruefung = 'anders'; return null; } // Bilder passen nicht übereinander
+    mundPruefung = 'ok';
     const breite = (r - l + 1) / W, hoehe = (u - o + 1) / H;
     return {
       x: (l + r + 1) / 2 / W, y: (o + u + 1) / 2 / H + hoehe * 0.15,
@@ -1434,8 +1500,17 @@ function mundErkennen() {
     };
   } catch (_) { return null; }
 }
+function mundHinweis() {
+  const el = $('mund-warnung');
+  if (!el) return;
+  el.hidden = mundPruefung === 'ok';
+  el.textContent = mundPruefung === 'gleich'
+    ? '⚠️ „Mund zu“ und „Mund halb offen“ sehen gleich aus. Dann kann sich der Mund nicht bewegen. Prüf bitte, ob bei „Mund zu“ das Bild mit geschlossenem Mund ist und bei „Mund halb offen“ das mit leicht offenem Mund.'
+    : '⚠️ „Mund zu“ und „Mund halb offen“ passen nicht übereinander (anderer Ausschnitt). Nimm zwei Bilder, die bis auf den Mund gleich sind, oder richte „Mund halb offen“ mit „Ausrichten“ aus.';
+}
 function mundAutomatisch() {
   const neu = mundErkennen();
+  mundHinweis();
   if (!neu) return false;
   const m = zustand.mund;
   const trifft = zustand.mundGesetzt && Math.abs(neu.x - m.x) < m.w / 2 && Math.abs(neu.y - m.y) < m.h / 2 && m.w < neu.w * 3 && m.h < neu.h * 3;
@@ -1573,8 +1648,7 @@ function textZeichnen(satz, liste, W, H, f) {
   b.zeilen.forEach((z, i) => ctx.fillText(z, x + b.bw / 2, y + b.innen + b.zh * (i + 0.5)));
 }
 
-// Blinzeln in unregelmäßigen Abständen
-const blinzelt = t => (t % 4.3) < 0.13 || ((t + 1.7) % 6.1) < 0.12;
+
 
 function zeichnen() {
   const [W, H] = FORMATE[zustand.format];
@@ -1607,8 +1681,9 @@ function zeichnen() {
   const info = aktuell();
   // Grundbild steht still (zu oder blinzeln), der Mund wird darübergeblendet
   const anteile = mundAnteile(ausrichten || mundModus ? 0 : info.mund);
-  const darfBlinzeln = bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus && mundGlatt < 0.3;
-  let platz = darfBlinzeln ? 'blinzeln' : 'zu', art = 'ganz';
+  const augen = !ausrichten && !mundModus ? augenBereich() : null;
+  const blinzeln = augen ? blinzelAnteil(zeit) : 0;
+  let platz = 'zu', art = 'ganz';
   if (info.mimik !== 'normal') { platz = info.mimik; art = 'keiner'; }
   else if (info.geste) { platz = info.geste; art = zustand.mundGesetzt ? 'mund' : 'keiner'; }
   else if (zustand.nurMund && zustand.mundGesetzt) art = 'mund';
@@ -1646,8 +1721,9 @@ function zeichnen() {
   ctx.rect(f.links, f.oben, bw, bh);
   ctx.clip();
   bildZeichnen(platz, f, 1);
+  if (platz === 'zu' && blinzeln > 0.01) bereichEinblenden('blinzeln', f, blinzeln, augen);
   if (art === 'mund') {
-    if (platz !== 'zu' && platz !== 'blinzeln') mundEinblenden('zu', f, 1);
+    if (platz !== 'zu') mundEinblenden('zu', f, 1);
     for (const [p, a] of anteile) mundEinblenden(p, f, a);
   } else if (art === 'ganz') {
     for (const [p, a] of anteile) bildZeichnen(p, f, a);

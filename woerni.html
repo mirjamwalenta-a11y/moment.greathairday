@@ -100,6 +100,12 @@ details[open] summary{margin-bottom:8px;}
       <button class="btn" id="set-name">Umbenennen</button>
       <button class="btn" id="set-weg">Löschen</button>
     </div>
+    <div class="knoepfe">
+      <button class="btn" id="set-export">⬇ Set als Datei speichern</button>
+      <label class="btn" for="set-import">⬆ Set aus Datei laden</label>
+      <input type="file" id="set-import" accept=".json,application/json" hidden>
+    </div>
+    <p class="klein">Zum Mitnehmen auf ein anderes Gerät (z. B. vom Handy aufs Tablet): Set als Datei speichern, die Datei aufs andere Gerät schicken und dort „Set aus Datei laden“. Die Datei geht über keinen Server.</p>
     <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
@@ -560,6 +566,97 @@ $('set-weg').addEventListener('click', async () => {
   Speicher.weg('setstand-' + s.id).catch(() => {});
   zustand.sets = zustand.sets.filter(x => x.id !== s.id);
   await setLaden(zustand.sets[0].id, { sichern: false });
+});
+
+
+// ── Set als Datei (zum Mitnehmen auf ein anderes Gerät) ──
+// Eine JSON-Datei mit den Set-Einstellungen und allen Bildern als data:-URL.
+const SET_DATEI_TYP = 'moment-woerni-set';
+
+const alsDataUrl = blob => new Promise((ok, nein) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result);
+  r.onerror = () => nein(r.error);
+  r.readAsDataURL(blob);
+});
+function ausDataUrl(url) {
+  const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(url);
+  if (!m) return null;
+  const bin = atob(m[2]), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: m[1] });
+}
+
+$('set-export').addEventListener('click', async () => {
+  const set = zustand.sets.find(x => x.id === zustand.aktivesSet);
+  const dateien = {};
+  try {
+    for (const p of allePlaetze()) if (bilder[p.id]) dateien[p.id] = await alsDataUrl(bilder[p.id].datei);
+  } catch (_) { alert('Die Bilder konnten nicht gelesen werden. Bitte nochmal versuchen.'); return; }
+  if (!Object.keys(dateien).length) { alert('Dieses Set hat noch keine Bilder.'); return; }
+  const inhalt = JSON.stringify({ typ: SET_DATEI_TYP, fassung: 1, name: set.name, felder: setFelder(), bilder: dateien });
+  const sauber = set.name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'set';
+  herunterladen(new File([inhalt], `woerni-set-${sauber}.json`, { type: 'application/json' }));
+});
+
+// Nur bekannte Felder mit passenden Typen übernehmen (die Datei kommt von außen)
+function setFelderPruefen(f) {
+  const zahl = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const lage = a => ({ s: zahl(a?.s, 1), x: zahl(a?.x, 0), y: zahl(a?.y, 0) });
+  const leer = setLeer();
+  if (!f || typeof f !== 'object') return leer;
+  const gesten = Array.isArray(f.gesten) ? f.gesten
+    .filter(g => g && /^geste\d{1,4}$/.test(g.id)).slice(0, MAX_GESTEN)
+    .map(g => ({ id: g.id, name: String(g.name || '').slice(0, 30) })) : [];
+  const ausrichtung = {};
+  for (const id of [...PLAETZE.map(p => p.id), ...gesten.map(g => g.id)]) if (f.ausrichtung?.[id]) ausrichtung[id] = lage(f.ausrichtung[id]);
+  const m = f.mund || {};
+  return {
+    ausrichtung, gesten,
+    naechsteGeste: Math.max(zahl(f.naechsteGeste, 1), ...gesten.map(g => Number(g.id.slice(5)) + 1), 1),
+    mund: { x: zahl(m.x, leer.mund.x), y: zahl(m.y, leer.mund.y), w: zahl(m.w, leer.mund.w), h: zahl(m.h, leer.mund.h) },
+    mundGesetzt: !!f.mundGesetzt, nurMund: !!f.nurMund, figur: lage(f.figur)
+  };
+}
+
+$('set-import').addEventListener('change', async e => {
+  const datei = e.target.files[0];
+  e.target.value = '';
+  if (!datei) return;
+  if (datei.size > 60 * 1024 * 1024) { alert('Diese Datei ist zu groß für ein Wörni-Set.'); return; }
+  let daten;
+  try { daten = JSON.parse(await datei.text()); } catch (_) { daten = null; }
+  if (!daten || daten.typ !== SET_DATEI_TYP || !daten.bilder || typeof daten.bilder !== 'object') {
+    alert('Das ist keine Wörni-Set-Datei. Bitte die Datei nehmen, die mit „Set als Datei speichern“ erstellt wurde.');
+    return;
+  }
+  const felder = setFelderPruefen(daten.felder);
+  const erlaubt = new Set([...PLAETZE.map(p => p.id), ...felder.gesten.map(g => g.id)]);
+  const blobs = {};
+  for (const [id, url] of Object.entries(daten.bilder)) {
+    if (!erlaubt.has(id) || typeof url !== 'string') continue;
+    const blob = ausDataUrl(url);
+    if (blob) blobs[id] = blob;
+  }
+  if (!blobs.zu) { alert('In dieser Datei fehlt das Bild „Mund zu“.'); return; }
+  let name = String(daten.name || 'Wörni').slice(0, 40);
+  // Ist das gerade gewählte Set noch ganz leer (frisches Gerät), ersetzt das geladene Set es
+  const leeresSet = !Object.keys(bilder).length && zustand.sets.length === 1 ? zustand.aktivesSet : null;
+  if (zustand.sets.some(x => x.name === name && x.id !== leeresSet)) name = (name + ' (geladen)').slice(0, 40);
+  const id = 's' + Date.now().toString(36);
+  try {
+    for (const [platz, blob] of Object.entries(blobs)) await Speicher.setzen(`set-${id}-bild-${platz}`, blob);
+    await Speicher.setzen('setstand-' + id, felder);
+  } catch (_) { speicherFehler(); alert('Das Set konnte auf diesem Gerät nicht gespeichert werden (zu wenig Speicher?).'); return; }
+  zustand.sets.push({ id, name });
+  if (leeresSet) {
+    zustand.sets = zustand.sets.filter(x => x.id !== leeresSet);
+    Speicher.weg('setstand-' + leeresSet).catch(() => {});
+  }
+  dauerhaftSpeichern();
+  await setLaden(id, { sichern: !leeresSet });
+  alert(`Set „${name}“ ist geladen.`);
 });
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────

@@ -300,14 +300,17 @@ async function bildLaden(platz, datei) {
   if (platz === 'zu') { hintergrund = eckenFarbe(img); hintergrundBild = unscharf(img); }
 }
 
-// Ränder, die das Bild nicht füllt: dasselbe Bild stark verkleinert und
-// wieder vergrößert (wirkt unscharf), damit die Wand weitergeht
+// Ränder, die das Bild nicht füllt: die Randstreifen des Grundbilds stark
+// verkleinert und wieder vergrößert (wirkt unscharf), damit die Wand weitergeht
 let hintergrundBild = null;
 function unscharf(img) {
   try {
+    // nur die äußeren Streifen links und rechts (dort ist meist Wand, nicht Wörni)
     const c = document.createElement('canvas');
     c.width = 40; c.height = Math.max(1, Math.round(40 * img.naturalHeight / img.naturalWidth));
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const k = c.getContext('2d'), sw = img.naturalWidth * 0.06;
+    k.drawImage(img, 0, 0, sw, img.naturalHeight, 0, 0, c.width / 2, c.height);
+    k.drawImage(img, img.naturalWidth - sw, 0, sw, img.naturalHeight, c.width / 2, 0, c.width / 2, c.height);
     return c;
   } catch (_) { return null; }
 }
@@ -821,9 +824,43 @@ function bildZeichnen(platz, f, alpha, k = ctx) {
   if (!b) return;
   const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
   const w = f.bw * a.s, h = w * b.h / b.w;
+  const x = f.links + f.bw / 2 + a.x * f.bw - w / 2, y = f.oben + f.bh / 2 + a.y * f.bw - h / 2;
+  // Enger geschnittenes Bild (z. B. Geste): Kanten weich auslaufen lassen,
+  // damit kein harter Rahmen im Bild steht
+  const deckt = x <= f.links + 1 && y <= f.oben + 1 && x + w >= f.links + f.bw - 1 && y + h >= f.oben + f.bh - 1;
+  if (k === ctx && alpha === 1 && !deckt && ctx.getTransform) { weichZeichnen(b.img, x, y, w, h, f); return; }
   k.globalAlpha = alpha;
-  k.drawImage(b.img, f.links + f.bw / 2 + a.x * f.bw - w / 2, f.oben + f.bh / 2 + a.y * f.bw - h / 2, w, h);
+  k.drawImage(b.img, x, y, w, h);
   k.globalAlpha = 1;
+}
+
+const weich = document.createElement('canvas'), wk = weich.getContext('2d');
+function weichZeichnen(img, x, y, w, h, f) {
+  if (weich.width !== leinwand.width || weich.height !== leinwand.height) { weich.width = leinwand.width; weich.height = leinwand.height; }
+  wk.setTransform(1, 0, 0, 1, 0, 0);
+  wk.clearRect(0, 0, weich.width, weich.height);
+  wk.setTransform(ctx.getTransform());
+  wk.globalCompositeOperation = 'source-over';
+  wk.drawImage(img, x, y, w, h);
+  wk.globalCompositeOperation = 'destination-in';
+  const r = Math.min(w, h) * 0.08;
+  // je Kante, die innerhalb von Wörnis Bildfläche liegt, ein Verlauf
+  const kanten = [
+    [x > f.links + 1, x, 0, x + r, 0], [x + w < f.links + f.bw - 1, x + w, 0, x + w - r, 0],
+    [y > f.oben + 1, 0, y, 0, y + r], [y + h < f.oben + f.bh - 1, 0, y + h, 0, y + h - r]
+  ];
+  for (const [aktiv, x0, y0, x1, y1] of kanten) {
+    if (!aktiv) continue;
+    const g = wk.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    wk.fillStyle = g;
+    wk.fillRect(x - 2, y - 2, w + 4, h + 4);
+  }
+  wk.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(weich, 0, 0);
+  ctx.restore();
 }
 
 // Mundpunkt und -größe in Leinwand-Koordinaten (ohne Bewegung)

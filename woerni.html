@@ -100,7 +100,7 @@ details[open] summary{margin-bottom:8px;}
       <button class="btn" id="set-name">Umbenennen</button>
       <button class="btn" id="set-weg">Löschen</button>
     </div>
-    <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten, Arme, Beine und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
+    <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
     <div id="plaetze" class="gruppe"></div>
@@ -118,14 +118,6 @@ details[open] summary{margin-bottom:8px;}
         <input type="range" id="mund-b" min="0.05" max="0.6" step="0.005"></label>
       <label class="feld"><span class="reihe"><span class="feld-name">Höhe</span><span class="wert" id="mund-h-wert"></span></span>
         <input type="range" id="mund-h" min="0.03" max="0.4" step="0.005"></label>
-    </div>
-    <div class="label" style="margin-top:6px;">Gliederpuppe · Arme &amp; Beine bewegen</div>
-    <p class="klein">Ein Arm oder Bein als eigenes Bild. Moment dreht es am Gelenk: winken, Arm heben, zur Seite zeigen, gehen, kicken. Am besten ein PNG ohne Hintergrund; ein einfarbiger Hintergrund wird automatisch entfernt.</p>
-    <p class="klein">Wichtig: Auf den Bildern „Mund zu / halb / offen“ darf dieser Arm oder dieses Bein dann nicht mehr zu sehen sein, sonst ist es doppelt. Lass dir also Wörni einmal ohne den Arm und den Arm allein erstellen.</p>
-    <div id="teile" class="gruppe"></div>
-    <div class="knoepfe">
-      <button class="btn" id="arm-neu">＋ Arm hinzufügen</button>
-      <button class="btn" id="bein-neu">＋ Bein hinzufügen</button>
     </div>
     <p class="hinweis warnung" id="speicher-fehler" hidden>Deine Bilder können auf diesem Gerät nicht gemerkt werden (zu wenig Speicher oder privates Fenster). Es funktioniert trotzdem, nur sind die Bilder weg, wenn die App zugeht.</p>
   </section>
@@ -251,8 +243,8 @@ const MAX_GESTEN = 8;
 const zustand = {
   format: 'post', textArt: 'blase', bewegung: 'normal', stimmeArt: 'computer',
   text: 'Servus, ich bin Wörni! Welche Tipps ich habe, verrate ich euch nach und nach. Jeden Donnerstag ein Stückchen mehr.',
-  mimiken: {}, gestenJeSatz: {}, aktionen: {}, puppeJeSatz: {},
-  gesten: [], naechsteGeste: 1, teile: [], naechstesTeil: 1,
+  mimiken: {}, gestenJeSatz: {}, aktionen: {},
+  gesten: [], naechsteGeste: 1,
   sets: [{ id: 'standard', name: 'Wörni' }], aktivesSet: 'standard',
   figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
   mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },   // Anteil von „Mund zu“
@@ -260,9 +252,7 @@ const zustand = {
   tempo: 1, hoehe: 1, stimmeName: '', aufnahmeName: ''
 };
 let mundModus = false;       // Mund wird gerade markiert
-const allePlaetze = () => [...PLAETZE,
-  ...zustand.gesten.map(g => ({ id: g.id, name: g.name || 'Geste', info: 'Geste', geste: true })),
-  ...zustand.teile.map(t => ({ id: t.id, name: t.name || 'Teil', info: 'Teil', teil: true }))];
+const allePlaetze = () => [...PLAETZE, ...zustand.gesten.map(g => ({ id: g.id, name: g.name || 'Geste', info: 'Geste', geste: true }))];
 const bilder = {};          // platz → { img, w, h, url, datei }
 let hintergrund = '#C9C9C9'; // aus den Ecken von „Mund zu“
 let stimme = null;           // { buffer, analyse, datei }
@@ -322,10 +312,6 @@ async function bildLaden(platz, datei) {
   try { await img.decode(); }
   catch (_) { URL.revokeObjectURL(url); throw new Error('Bild unlesbar'); }
   if (bilder[platz]) URL.revokeObjectURL(bilder[platz].url);
-  if (zustand.teile.some(t => t.id === platz)) {
-    const frei = freistellen(img);
-    if (frei) { bilder[platz] = { img: frei, w: frei.width, h: frei.height, url, datei, vorschau: kleineVorschau(frei), masse: teilMasse(frei) }; return; }
-  }
   bilder[platz] = { img, w: img.naturalWidth, h: img.naturalHeight, url, datei };
   if (platz === 'zu') { hintergrund = eckenFarbe(img); hintergrundBild = unscharf(img); }
 }
@@ -449,8 +435,6 @@ function plaetzeAnzeigen() {
   $('plaetze').replaceChildren(...PLAETZE.map(platzKasten));
   $('gesten').replaceChildren(...allePlaetze().filter(p => p.geste).map(platzKasten));
   $('geste-neu').disabled = zustand.gesten.length >= MAX_GESTEN;
-  $('teile').replaceChildren(...zustand.teile.map(teilKasten));
-  $('arm-neu').disabled = $('bein-neu').disabled = zustand.teile.length >= 6;
 }
 
 $('geste-neu').addEventListener('click', () => {
@@ -462,14 +446,7 @@ $('geste-neu').addEventListener('click', () => {
 
 function ausrichtenHinweis() {
   const p = allePlaetze().find(x => x.id === ausrichten);
-  const teil = puppeBearbeiten && zustand.teile.find(t => t.id === puppeBearbeiten.id);
-  $('ausrichten-hinweis').hidden = !p && !mundModus && !teil;
-  if (teil) {
-    $('ausrichten-hinweis').textContent = puppeBearbeiten.was === 'gelenk'
-      ? 'Zieh den goldenen Punkt mit dem Finger auf das Gelenk (Schulter oder Hüfte). Um diesen Punkt dreht sich das Teil.'
-      : 'Schieb das Teil mit dem Finger an seinen Platz am Körper, mit zwei Fingern oder dem Regler „Größe“ passt du die Größe an.';
-    return;
-  }
+  $('ausrichten-hinweis').hidden = !p && !mundModus;
   if (p) $('ausrichten-hinweis').textContent = `„${p.name}“ liegt halb durchsichtig über „Mund zu“. Mit dem Finger verschieben, mit zwei Fingern oder dem Regler „Größe“ vergrößern, bis beide Gesichter genau übereinander liegen.`;
   else if (mundModus) $('ausrichten-hinweis').textContent = 'Schieb den Rahmen mit dem Finger auf Wörnis Mund und stell Breite und Höhe unten so ein, dass der ganze Mund (offen) hineinpasst. Bei Gesten wird nur dieser Bereich bewegt.';
 }
@@ -504,13 +481,13 @@ $('mund-b').addEventListener('input', e => { zustand.mund.w = Number(e.target.va
 $('mund-h').addEventListener('input', e => { zustand.mund.h = Number(e.target.value); mundReglerAnzeigen(); merken(); });
 
 // ── Wörni-Sets ──────────────────────────────
-// Ein Set = eigene Bilder, Gesten, Arme/Beine und Einstellungen zur Figur.
+// Ein Set = eigene Bilder, Gesten und Einstellungen zur Figur.
 // Text, Aufnahme und Satz-Einstellungen gehören zum Video, nicht zum Set.
 // Das erste Set („standard“) nutzt die alten Speicher-Schlüssel weiter.
-const SET_FELDER = ['ausrichtung', 'gesten', 'naechsteGeste', 'mund', 'mundGesetzt', 'nurMund', 'figur', 'teile', 'naechstesTeil'];
+const SET_FELDER = ['ausrichtung', 'gesten', 'naechsteGeste', 'mund', 'mundGesetzt', 'nurMund', 'figur'];
 const setLeer = () => ({
   ausrichtung: {}, gesten: [], naechsteGeste: 1, mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },
-  mundGesetzt: false, nurMund: false, figur: { s: 1, x: 0, y: 0 }, teile: [], naechstesTeil: 1
+  mundGesetzt: false, nurMund: false, figur: { s: 1, x: 0, y: 0 }
 });
 const setFelder = () => JSON.parse(JSON.stringify(Object.fromEntries(SET_FELDER.map(k => [k, zustand[k]]))));
 const bildSchluessel = platz => zustand.aktivesSet === 'standard' ? 'bild-' + platz : `set-${zustand.aktivesSet}-bild-${platz}`;
@@ -528,7 +505,7 @@ function setsAnzeigen() {
 
 async function setLaden(id, { sichern = true } = {}) {
   stoppen();
-  ausrichten = null; puppeBearbeiten = null;
+  ausrichten = null;
   if (mundModus) mundModusSetzen(false);
   clearTimeout(merkTimer);
   if (sichern) {
@@ -537,7 +514,6 @@ async function setLaden(id, { sichern = true } = {}) {
   for (const k of Object.keys(bilder)) { URL.revokeObjectURL(bilder[k].url); delete bilder[k]; }
   vorrat.clear();
   hintergrundBild = null; hintergrund = '#C9C9C9';
-  for (const k of Object.keys(winkelJetzt)) delete winkelJetzt[k];
   zustand.aktivesSet = id;
   let gemerkt = null;
   try { gemerkt = await Speicher.holen('setstand-' + id); } catch (_) {}
@@ -573,309 +549,6 @@ $('set-weg').addEventListener('click', async () => {
   zustand.sets = zustand.sets.filter(x => x.id !== s.id);
   await setLaden(zustand.sets[0].id, { sichern: false });
 });
-
-// ── Gliederpuppe: Arme und Beine als eigene Bilder ──
-// Jedes Teil wird am Gelenk gedreht. Lage wie bei „Ausrichten“ (Anteil von
-// Wörnis Bildbreite), Gelenk als Anteil des Teil-Bilds.
-let puppeBearbeiten = null;   // { id, was: 'lage' | 'gelenk' }
-let probe = null;             // { id, art, bis } kurze Vorschau einer Bewegung
-const winkelJetzt = {};
-let letzteTeile = {};         // id → { w, h } zuletzt gezeichnet (für Ziehen)
-const BEWEGUNGEN_ARM = [['winken', 'winkt'], ['heben', 'hebt den Arm'], ['zeigen', 'zeigt zur Seite']];
-const BEWEGUNGEN_BEIN = [['kicken', 'kickt']];
-
-// Einfarbigen Hintergrund durchsichtig machen (Flutfüllung von den Rändern)
-function freistellen(img) {
-  try {
-    const mass = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
-    const W = Math.max(1, Math.round(img.naturalWidth * mass)), H = Math.max(1, Math.round(img.naturalHeight * mass));
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const k = c.getContext('2d');
-    k.drawImage(img, 0, 0, W, H);
-    const daten = k.getImageData(0, 0, W, H), d = daten.data;
-    if ([0, W - 1, (H - 1) * W, H * W - 1].some(i => d[i * 4 + 3] < 250)) return c; // schon durchsichtig
-    let r = 0, g = 0, b = 0, n = 0;
-    const rand = [];
-    for (let x = 0; x < W; x++) rand.push(x, (H - 1) * W + x);
-    for (let y = 0; y < H; y++) rand.push(y * W, y * W + W - 1);
-    for (const i of rand) { r += d[i * 4]; g += d[i * 4 + 1]; b += d[i * 4 + 2]; n++; }
-    r /= n; g /= n; b /= n;
-    const nah = i => { const j = i * 4, dr = d[j] - r, dg = d[j + 1] - g, db = d[j + 2] - b; return dr * dr + dg * dg + db * db < 3600; };
-    const besucht = new Uint8Array(W * H), stapel = new Int32Array(W * H);
-    let sp = 0;
-    for (const i of rand) if (!besucht[i] && nah(i)) { besucht[i] = 1; stapel[sp++] = i; }
-    while (sp) {
-      const i = stapel[--sp];
-      d[i * 4 + 3] = 0;
-      const x = i % W, y = (i / W) | 0;
-      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
-        if (j >= 0 && !besucht[j] && nah(j)) { besucht[j] = 1; stapel[sp++] = j; }
-      }
-    }
-    // weiche Kante: Pixel direkt neben dem entfernten Hintergrund halb durchsichtig
-    const kante = [];
-    for (let i = 0; i < W * H; i++) {
-      if (d[i * 4 + 3] === 0) continue;
-      const x = i % W, y = (i / W) | 0;
-      if ((x > 0 && d[(i - 1) * 4 + 3] === 0) || (x < W - 1 && d[(i + 1) * 4 + 3] === 0) ||
-          (y > 0 && d[(i - W) * 4 + 3] === 0) || (y < H - 1 && d[(i + W) * 4 + 3] === 0)) kante.push(i);
-    }
-    for (const i of kante) d[i * 4 + 3] = 128;
-    k.putImageData(daten, 0, 0);
-    return c;
-  } catch (_) { return null; }
-}
-
-// Wo ist das Teil im Bild, wie dick ist es oben (Schulter/Hüfte)?
-function teilMasse(c) {
-  try {
-    const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
-    let oben = H, unten = -1;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y < oben) oben = y; unten = y; break; }
-    if (unten < 0) return null;
-    const zeile = oben + Math.round((unten - oben) * 0.12);
-    let l = W, r = -1;
-    for (let x = 0; x < W; x++) if (d[(zeile * W + x) * 4 + 3] > 128) { if (x < l) l = x; r = x; }
-    if (r < 0) return null;
-    const breite = r - l + 1;
-    return { dicke: breite / W, mitteX: (l + r) / 2 / W, gelenkY: Math.min(1, (oben + breite * 0.55) / H) };
-  } catch (_) { return null; }
-}
-
-// Ärmel (oder Hosenbein) aus dem Körperbild über das Teil legen, damit der
-// Arm unter dem Ärmel hervorkommt: nur helle, wenig bunte Stoff-Pixel und
-// ihre dunklen Umrisslinien rund ums Gelenk, mit weichem Rand
-function aermelZeichnen(b, f, gx, gy, w) {
-  const z = bilder.zu;
-  if (!z || !b.masse) return;
-  const mass = z.w / f.bw;
-  const px = (gx - f.links) * mass, py = (gy - f.oben) * mass;
-  const R = Math.max(8, b.masse.dicke * w * mass * 1.9);
-  const sprite = vorbereitet(['aermel', z.url, Math.round(px), Math.round(py), Math.round(R)].join('|'), () => {
-    const x0 = Math.max(0, Math.floor(px - R)), y0 = Math.max(0, Math.floor(py - R));
-    const x1 = Math.min(z.w, Math.ceil(px + R)), y1 = Math.min(z.h, Math.ceil(py + R));
-    const cw = x1 - x0, ch = y1 - y0;
-    if (cw < 2 || ch < 2) return null;
-    try {
-      const c = document.createElement('canvas');
-      c.width = cw; c.height = ch;
-      const k = c.getContext('2d');
-      k.drawImage(z.img, x0, y0, cw, ch, 0, 0, cw, ch);
-      const daten = k.getImageData(0, 0, cw, ch), d = daten.data;
-      const stoff = new Uint8Array(cw * ch);
-      for (let i = 0; i < cw * ch; i++) {
-        const r = d[i * 4], g = d[i * 4 + 1], bl = d[i * 4 + 2];
-        if ((r + g + bl) / 3 > 185 && Math.max(r, g, bl) - Math.min(r, g, bl) < 50) stoff[i] = 1;
-      }
-      const behalten = stoff.slice();
-      const N = 4;
-      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-        const i = y * cw + x;
-        if (stoff[i] || (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3 > 110) continue;
-        suche: for (let dy = -N; dy <= N; dy++) for (let dx = -N; dx <= N; dx++) {
-          const xx = x + dx, yy = y + dy;
-          if (xx >= 0 && yy >= 0 && xx < cw && yy < ch && stoff[yy * cw + xx]) { behalten[i] = 1; break suche; }
-        }
-      }
-      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-        const i = y * cw + x, abst = Math.hypot(x + x0 - px, y + y0 - py) / R;
-        d[i * 4 + 3] = behalten[i] ? (abst < 0.85 ? 255 : abst < 1 ? Math.round(255 * (1 - abst) / 0.15) : 0) : 0;
-      }
-      k.putImageData(daten, 0, 0);
-      return { c, x0, y0 };
-    } catch (_) { return null; }
-  });
-  if (!sprite) return;
-  ctx.drawImage(sprite.c, f.links + sprite.x0 / mass, f.oben + sprite.y0 / mass, sprite.c.width / mass, sprite.c.height / mass);
-}
-
-function kleineVorschau(c) {
-  try {
-    const v = document.createElement('canvas'), mass = 120 / Math.max(c.width, c.height);
-    v.width = Math.max(1, Math.round(c.width * mass)); v.height = Math.max(1, Math.round(c.height * mass));
-    v.getContext('2d').drawImage(c, 0, 0, v.width, v.height);
-    return v.toDataURL('image/png');
-  } catch (_) { return null; }
-}
-
-function teilKasten(t) {
-  const b = bilder[t.id];
-  const offen = puppeBearbeiten?.id === t.id;
-  const kasten = document.createElement('div');
-  kasten.className = 'teil';
-  kasten.innerHTML = `<div class="teil-kopf">
-      ${b ? '<img alt="">' : '<div class="leer"></div>'}
-      <div class="name" style="flex:1;min-width:0;"></div>
-      <div class="knoepfe">
-        <label class="btn">${b ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
-        ${b ? `<button class="btn" data-tun="bearbeiten">${offen ? 'Fertig' : 'Einpassen'}</button>` : ''}
-        <button class="btn" data-tun="weg" aria-label="Entfernen">✕</button>
-      </div></div>`;
-  if (b) kasten.querySelector('img').src = b.vorschau || b.url;
-  const name = document.createElement('input');
-  name.className = 'eingabe';
-  name.maxLength = 30;
-  name.placeholder = t.art === 'bein' ? 'Name, z. B. Bein links' : 'Name, z. B. Arm rechts';
-  name.value = t.name || '';
-  name.setAttribute('aria-label', 'Name des Teils');
-  name.style.padding = '6px 8px';
-  name.style.fontSize = '14px';
-  name.addEventListener('input', () => {
-    t.name = name.value.trim();
-    merken();
-    clearTimeout(textTimer);
-    textTimer = setTimeout(saetzeAnzeigen, 300);
-  });
-  kasten.querySelector('.name').replaceChildren(name);
-
-  if (offen) {
-    const feld = document.createElement('div');
-    feld.className = 'gruppe';
-    const bewegungen = t.art === 'bein' ? [['gehen', 'Gehen'], ...BEWEGUNGEN_BEIN.map(([w]) => [w, 'Kicken'])]
-      : [['winken', 'Winken'], ['heben', 'Heben'], ['zeigen', 'Zur Seite']];
-    feld.innerHTML = `<div class="chips" data-teil-modus>
-        <button data-wert="lage" aria-pressed="${puppeBearbeiten.was === 'lage'}">Teil verschieben</button>
-        <button data-wert="gelenk" aria-pressed="${puppeBearbeiten.was === 'gelenk'}">Gelenk setzen</button></div>
-      <label class="feld"><span class="reihe"><span class="feld-name">Größe</span><span class="wert">${Math.round(t.lage.s * 100)} %</span></span>
-        <input type="range" min="0.05" max="2" step="0.01" value="${t.lage.s}"></label>
-      <label class="reihe"><input type="checkbox" data-feld="vorne" ${t.vorne ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Vor dem Körper (sonst dahinter)</label>
-      <label class="reihe"><input type="checkbox" data-feld="aermel" ${t.aermel !== false ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Ärmel bzw. Hose bleibt vor dem Teil</label>
-      <label class="reihe"><input type="checkbox" data-feld="umkehren" ${t.umkehren ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Andersherum drehen</label>
-      <div class="feld"><span class="feld-name">Probe</span><div class="knoepfe">${bewegungen.map(([w, n]) => `<button class="btn" data-probe="${w}">${n}</button>`).join('')}</div></div>`;
-    feld.querySelectorAll('[data-teil-modus] button').forEach(knopf => knopf.addEventListener('click', () => {
-      puppeBearbeiten.was = knopf.dataset.wert;
-      plaetzeAnzeigen(); ausrichtenHinweis();
-    }));
-    const regler = feld.querySelector('input[type=range]'), wert = feld.querySelector('.wert');
-    regler.addEventListener('input', () => { t.lage.s = Number(regler.value); wert.textContent = Math.round(t.lage.s * 100) + ' %'; merken(); });
-    feld.querySelectorAll('[data-feld]').forEach(k => k.addEventListener('change', () => { t[k.dataset.feld] = k.checked; merken(); }));
-    feld.querySelectorAll('[data-probe]').forEach(k => k.addEventListener('click', () => {
-      probe = { id: k.dataset.probe === 'gehen' ? 'beine' : t.id, art: k.dataset.probe, bis: performance.now() / 1000 + 3 };
-    }));
-    kasten.appendChild(feld);
-  }
-
-  kasten.querySelector('input[type=file]').addEventListener('change', async e => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (!f) return;
-    try { await bildLaden(t.id, f); }
-    catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein PNG oder JPG.'); return; }
-    Speicher.setzen(bildSchluessel(t.id), f).catch(speicherFehler);
-    const m = bilder[t.id]?.masse;
-    if (m) { t.gelenk = { x: m.mitteX, y: m.gelenkY }; merken(); }
-    if (!puppeBearbeiten) { puppeBearbeiten = { id: t.id, was: 'lage' }; stoppen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
-    plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
-  });
-  kasten.querySelector('[data-tun="bearbeiten"]')?.addEventListener('click', () => {
-    puppeBearbeiten = offen ? null : { id: t.id, was: 'lage' };
-    if (puppeBearbeiten) { stoppen(); ausrichten = null; if (mundModus) mundModusSetzen(false); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
-    plaetzeAnzeigen(); ausrichtenHinweis();
-  });
-  kasten.querySelector('[data-tun="weg"]').addEventListener('click', () => {
-    if (!confirm('Dieses Teil entfernen?')) return;
-    if (bilder[t.id]) URL.revokeObjectURL(bilder[t.id].url);
-    delete bilder[t.id];
-    if (puppeBearbeiten?.id === t.id) puppeBearbeiten = null;
-    zustand.teile = zustand.teile.filter(x => x.id !== t.id);
-    Speicher.weg(bildSchluessel(t.id)).catch(() => {});
-    merken(); plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
-  });
-  return kasten;
-}
-
-function teilNeu(art) {
-  if (zustand.teile.length >= 6) return;
-  zustand.teile.push({
-    id: 'teil' + zustand.naechstesTeil++, art, name: '',
-    lage: { s: 0.3, x: 0, y: 0 }, gelenk: { x: 0.5, y: 0.08 }, vorne: art === 'arm', umkehren: false
-  });
-  merken(); plaetzeAnzeigen();
-  $('teile').lastElementChild?.querySelector('input.eingabe')?.focus();
-}
-$('arm-neu').addEventListener('click', () => teilNeu('arm'));
-$('bein-neu').addEventListener('click', () => teilNeu('bein'));
-
-// Auswahl je Satz: welches Teil was macht
-function puppeOptionen() {
-  const o = [];
-  const arme = zustand.teile.filter(t => t.art === 'arm' && bilder[t.id]);
-  const beine = zustand.teile.filter(t => t.art === 'bein' && bilder[t.id]);
-  for (const t of arme) for (const [w, n] of BEWEGUNGEN_ARM) o.push([`${t.id}:${w}`, `${t.name || 'Arm'} ${n}`]);
-  if (beine.length) o.push(['beine:gehen', 'Beine gehen']);
-  for (const t of beine) for (const [w, n] of BEWEGUNGEN_BEIN) o.push([`${t.id}:${w}`, `${t.name || 'Bein'} ${n}`]);
-  return o;
-}
-const puppeVon = s => {
-  const v = zustand.puppeJeSatz[s];
-  if (!v) return null;
-  const [id] = v.split(':');
-  return id === 'beine' ? (zustand.teile.some(t => t.art === 'bein' && bilder[t.id]) ? v : null) : (bilder[id] ? v : null);
-};
-
-// Zielwinkel eines Teils (Bogenmaß, im Uhrzeigersinn), weich angesteuert
-function teilWinkel(t, nr, info, zeit, ruhig) {
-  const richtung = (t.lage.x < 0 ? 1 : -1) * (t.umkehren ? -1 : 1); // links von der Mitte: nach außen = im Uhrzeigersinn
-  const phase = nr * Math.PI;
-  let art = null;
-  if (probe && zeit < probe.bis && (probe.id === t.id || (probe.id === 'beine' && t.art === 'bein'))) art = probe.art;
-  else if (info.puppe) {
-    const [id, a] = info.puppe.split(':');
-    if (id === t.id || (id === 'beine' && t.art === 'bein')) art = a;
-  }
-  let ziel;
-  if (art === 'winken') ziel = richtung * (2.6 + 0.3 * Math.sin(zeit * 8));
-  else if (art === 'heben') ziel = richtung * (2.85 + 0.05 * Math.sin(zeit * 2));
-  else if (art === 'zeigen') ziel = richtung * (1.5 + 0.04 * Math.sin(zeit * 2));
-  else if (art === 'gehen') ziel = 0.35 * Math.sin(zeit * 5 + phase);
-  else if (art === 'kicken') ziel = richtung * 0.9 * Math.max(0, Math.sin(zeit * 4));
-  else if (ruhig) ziel = 0;
-  else ziel = t.art === 'arm' ? richtung * (0.03 * Math.sin(zeit * 1.3 + phase) + info.laut * 0.15 * Math.sin(zeit * 3.5 + phase)) : 0;
-  const alt = winkelJetzt[t.id] ?? ziel;
-  const neu = alt + (ziel - alt) * 0.25;
-  winkelJetzt[t.id] = neu;
-  return neu;
-}
-
-function teileZeichnen(f, vorne, info, zeit, ruhig) {
-  // nur unten begrenzen (ein hängender Arm ragt sonst unter Wörnis Bild heraus),
-  // nach oben und zur Seite darf ein gehobener Arm aus dem Bild ragen
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(f.links - 2 * f.bw, f.oben - 2 * f.bh, 5 * f.bw, 3 * f.bh);
-  ctx.clip();
-  zustand.teile.forEach((t, nr) => {
-    const b = bilder[t.id];
-    if (!b || !!t.vorne !== vorne) return;
-    const w = f.bw * t.lage.s, h = w * b.h / b.w;
-    const x = f.links + f.bw / 2 + t.lage.x * f.bw - w / 2, y = f.oben + f.bh / 2 + t.lage.y * f.bw - h / 2;
-    const gx = x + t.gelenk.x * w, gy = y + t.gelenk.y * h;
-    const a = teilWinkel(t, nr, info, zeit, ruhig);
-    letzteTeile[t.id] = { w, h };
-    ctx.save();
-    ctx.translate(gx, gy);
-    ctx.rotate(a);
-    ctx.drawImage(b.img, -t.gelenk.x * w, -t.gelenk.y * h, w, h);
-    if (puppeBearbeiten?.id === t.id) {
-      const W = leinwand.width;
-      ctx.lineWidth = Math.round(W * 0.004);
-      ctx.setLineDash([W * 0.012, W * 0.008]);
-      ctx.strokeStyle = '#1C1B19';
-      ctx.strokeRect(-t.gelenk.x * w, -t.gelenk.y * h, w, h);
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(0, 0, W * 0.018, 0, Math.PI * 2);
-      ctx.fillStyle = '#8A7346';
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
-    }
-    ctx.restore();
-    if (vorne && t.aermel !== false) aermelZeichnen(b, f, gx, gy, w);
-  });
-  ctx.restore();
-}
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────
 function saetze() {
@@ -924,9 +597,6 @@ function saetzeAnzeigen() {
       mimikVon(s), setzen('mimiken', 'normal')));
     if (gesten.length) knoepfe.appendChild(auswahl('Geste für diesen Satz', [['', 'Ohne Geste'], ...gesten.map(p => [p.id, p.name])],
       gesteVon(s) || '', setzen('gestenJeSatz', '')));
-    const puppe = puppeOptionen();
-    if (puppe.length) knoepfe.appendChild(auswahl('Arme und Beine in diesem Satz', [['', 'Arme & Beine: normal'], ...puppe],
-      puppeVon(s) || '', setzen('puppeJeSatz', '')));
     zeile.append(text, knoepfe);
     ziel.appendChild(zeile);
   }
@@ -1231,7 +901,7 @@ $('play').addEventListener('click', () => {
   if (wiedergabe) { stoppen(); return; }
   if (!bilder.zu) { alert('Wähl zuerst das Bild „Mund zu“.'); return; }
   if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
-  ausrichten = null; puppeBearbeiten = null; plaetzeAnzeigen(); ausrichtenHinweis();
+  ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
   if (zustand.stimmeArt === 'aufnahme') {
     if (!stimme) { alert('Nimm zuerst deine Stimme auf oder wähl eine Aufnahme.'); return; }
     aufnahmeAbspielen();
@@ -1242,14 +912,14 @@ $('play').addEventListener('click', () => {
 let lautGlatt = 0;
 function aktuell() {
   const w = wiedergabe;
-  const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', puppe: null, spricht: false };
+  const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', spricht: false };
   if (!w) return ruhe;
   if (w.art === 'computer') {
     const tt = performance.now() / 1000 - w.satzStart;
     const mund = w.spricht ? planMund(w.plan, tt) : 0;
     lautGlatt += ((w.spricht ? 0.5 : 0) - lautGlatt) * 0.04;
     const s = w.liste[w.satz] || '';
-    return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(s), geste: gesteVon(s), aktion: aktionVon(s), puppe: puppeVon(s), spricht: w.spricht };
+    return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(s), geste: gesteVon(s), aktion: aktionVon(s), spricht: w.spricht };
   }
   const tt = actx.currentTime - w.start;
   const f = Math.floor(tt * 100), an = stimme.analyse;
@@ -1261,8 +931,7 @@ function aktuell() {
   const s = w.liste[satz] || '';
   return {
     mund: drin ? an.mund[f] : 0, laut: drin ? (an.ruhig ? an.ruhig[f] : 0) : 0, satz,
-    mimik: imSatz ? mimikVon(s) : 'normal', geste: imSatz ? gesteVon(s) : null, aktion: imSatz ? aktionVon(s) : 'normal',
-    puppe: imSatz ? puppeVon(s) : null, spricht: drin
+    mimik: imSatz ? mimikVon(s) : 'normal', geste: imSatz ? gesteVon(s) : null, aktion: imSatz ? aktionVon(s) : 'normal', spricht: drin
   };
 }
 
@@ -1530,7 +1199,7 @@ function zeichnen() {
   letzteFigur = f;
 
   // Bewegung: Atmen, leichtes Wiegen, beim Sprechen Wippen
-  const k = ausrichten || mundModus || puppeBearbeiten ? 0 : BEWEGUNG[zustand.bewegung];
+  const k = ausrichten || mundModus ? 0 : BEWEGUNG[zustand.bewegung];
   const l = info.laut;
   let rot = k * (0.006 * Math.sin(zeit * 0.9) + l * 0.008 * Math.sin(zeit * 2.2));
   let sk = 1 + k * 0.006 * Math.sin(zeit * 1.7);
@@ -1552,18 +1221,12 @@ function zeichnen() {
   ctx.rotate(rot);
   ctx.scale(sk, sk);
   ctx.translate(-cx, -fussY);
-  // Arme/Beine: in der Bearbeitung stillhalten, außer bei einer Probe
-  const teileRuhig = !!puppeBearbeiten && !(probe && zeit < probe.bis);
-  teileZeichnen(f, false, info, zeit, teileRuhig);
-  ctx.save();
   ctx.beginPath();
   ctx.rect(f.links, f.oben, bw, bh);
   ctx.clip();
   bildZeichnen(platz, f, 1);
   if (mitMund) mundEinblenden(mundBild, f);
   if (ausrichten) bildZeichnen(ausrichten, f, 0.55);
-  ctx.restore();
-  teileZeichnen(f, true, info, zeit, teileRuhig);
   ctx.restore();
 
   if (mundModus) {
@@ -1583,7 +1246,7 @@ function zeichnen() {
     letzteBlase = null;
     return;
   }
-  if (!ausrichten && !puppeBearbeiten) {
+  if (!ausrichten) {
     const liste = wiedergabe ? wiedergabe.liste : saetze();
     textZeichnen(liste[info.satz] || '', liste, W, H, f);
   } else letzteBlase = null;
@@ -1616,7 +1279,7 @@ leinwand.addEventListener('pointerdown', e => {
   const r = leinwand.getBoundingClientRect(), mass = leinwand.width / r.width;
   const px = (e.clientX - r.left) * mass, py = (e.clientY - r.top) * mass;
   const bl = letzteBlase;
-  const ziel = puppeBearbeiten ? 'teil' : mundModus ? 'mund' : ausrichten ? 'bild'
+  const ziel = mundModus ? 'mund' : ausrichten ? 'bild'
     : bl && px >= bl.x && px <= bl.x + bl.w && py >= bl.y && py <= bl.y + bl.h ? 'blase' : 'figur';
   zug = { ziel, bewegt: false };
   if (ziel === 'blase' && !zustand.blasen[zustand.format]) {
@@ -1627,9 +1290,7 @@ leinwand.addEventListener('pointermove', e => {
   if (!finger.has(e.pointerId) || !letzteFigur || !zug) return;
   const alt = finger.get(e.pointerId);
   const r = leinwand.getBoundingClientRect(), mass = leinwand.width / r.width;
-  const teil = zug.ziel === 'teil' ? zustand.teile.find(t => t.id === puppeBearbeiten?.id) : null;
-  const bildZiel = zug.ziel === 'bild' ? (zustand.ausrichtung[ausrichten] ||= { ...NEUTRAL })
-    : teil && puppeBearbeiten.was === 'lage' ? teil.lage : null;
+  const bildZiel = zug.ziel === 'bild' ? (zustand.ausrichtung[ausrichten] ||= { ...NEUTRAL }) : null;
   if (finger.size === 2 && bildZiel) {
     const [a, b] = [...finger.values()];
     const vorher = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1641,13 +1302,7 @@ leinwand.addEventListener('pointermove', e => {
     const ddx = (e.clientX - alt.x) * mass, ddy = (e.clientY - alt.y) * mass;
     finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const W = leinwand.width, H = leinwand.height, f = letzteFigur;
-    if (teil && puppeBearbeiten.was === 'gelenk') {
-      const m = letzteTeile[teil.id] || { w: f.bw * teil.lage.s, h: f.bw * teil.lage.s };
-      // Gelenk wandern lassen, Teil bleibt an seinem Platz
-      const nx = Math.min(1.5, Math.max(-0.5, teil.gelenk.x + ddx / m.w)), ny = Math.min(1.5, Math.max(-0.5, teil.gelenk.y + ddy / m.h));
-      teil.gelenk.x = nx; teil.gelenk.y = ny;
-    }
-    else if (bildZiel) { bildZiel.x += ddx / f.bw; bildZiel.y += ddy / f.bw; }
+    if (bildZiel) { bildZiel.x += ddx / f.bw; bildZiel.y += ddy / f.bw; }
     else if (zug.ziel === 'mund') { zustand.mund.x += ddx / f.bw; zustand.mund.y += ddy / f.bh; }
     else if (zug.ziel === 'blase') { const bl = zustand.blasen[zustand.format], lb = letzteBlase || { w: 0, h: 0 };
       bl.x = Math.min(1 - lb.w / 2 / W, Math.max(lb.w / 2 / W, bl.x + ddx / W));
@@ -1660,7 +1315,7 @@ leinwand.addEventListener('pointermove', e => {
 const loslassen = e => {
   finger.delete(e.pointerId);
   if (finger.size || !zug) return;
-  if (zug.bewegt) { merken(); if (zug.ziel === 'bild' || zug.ziel === 'teil') plaetzeAnzeigen(); }
+  if (zug.bewegt) { merken(); if (zug.ziel === 'bild') plaetzeAnzeigen(); }
   zug = null;
   wahlAnzeigen();
 };
@@ -1726,7 +1381,7 @@ $('erstellen').addEventListener('click', async () => {
   }
   stoppen();
   if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
-  ausrichten = null; puppeBearbeiten = null; plaetzeAnzeigen(); ausrichtenHinweis();
+  ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
   const a = tonKontext();
   const ziel = a.createMediaStreamDestination();
   const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';

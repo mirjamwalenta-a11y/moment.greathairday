@@ -881,8 +881,8 @@ function blasenPlatz(W, H, f, bw, bh) {
   const m = mundOrt(f);
   const schluessel = [W, H, Math.round(f.links), Math.round(f.oben), Math.round(f.bw), Math.round(bw), Math.round(bh), Math.round(m.x), Math.round(m.y), Math.round(m.rx)].join('|');
   if (blasenCache.schluessel === schluessel) return blasenCache.ort;
-  const gw = Math.max(m.rx * 2 * 3.4, f.bw * 0.25);
-  const gesicht = { x: m.x - gw / 2, y: m.y - gw * 0.95, w: gw, h: gw * 1.25 };
+  const gw = Math.min(f.bw * 0.55, Math.max(m.rx * 2 * 3, f.bw * 0.25));
+  const gesicht = { x: m.x - gw / 2, y: m.y - gw * 0.9, w: gw, h: gw * 1.2 };
   const figur = { x: f.links, y: f.oben, w: f.bw, h: f.bh };
   const ueberlapp = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   const rand = W * 0.03, flaeche = bw * bh;
@@ -893,7 +893,7 @@ function blasenPlatz(W, H, f, bw, bh) {
       const cy = bh + 2 * rand >= H ? H / 2 : rand + bh / 2 + (H - 2 * rand - bh) * j / 14;
       const r = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
       const p = 30 * ueberlapp(r, gesicht) / flaeche + ueberlapp(r, figur) / flaeche
-        + 0.6 * Math.hypot(cx - m.x, cy - m.y) / W + (cy > m.y ? 0.3 : 0);
+        + 0.6 * Math.hypot(cx - m.x, cy - m.y) / W + (cy > m.y - m.ry ? 3 : 0); // nie unters Kinn, lieber über den Kopf
       if (p < punkte) { punkte = p; bester = { x: cx, y: cy }; }
     }
   }

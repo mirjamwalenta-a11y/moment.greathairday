@@ -104,6 +104,8 @@ details[open] summary{margin-bottom:8px;}
       <button class="btn" id="geste-neu">＋ Geste hinzufügen</button>
       <button class="btn" id="mund-markieren">👄 Mund markieren</button>
     </div>
+    <label class="reihe" id="nur-mund-zeile"><input type="checkbox" id="nur-mund" style="accent-color:var(--gold);width:16px;height:16px;"> Beim Sprechen nur den Mund austauschen</label>
+    <p class="klein">Einschalten, wenn sich deine Mund-Bilder auch woanders unterscheiden (z. B. Hand, Tablet oder Ausschnitt). Dann bleibt alles wie bei „Mund zu“ und nur der markierte Mund bewegt sich. Dafür einmal „Mund markieren“ und „Mund halb offen“ / „Mund offen“ ausrichten.</p>
     <div id="mund-regler" class="gruppe" hidden>
       <label class="feld"><span class="reihe"><span class="feld-name">Breite</span><span class="wert" id="mund-b-wert"></span></span>
         <input type="range" id="mund-b" min="0.05" max="0.6" step="0.005"></label>
@@ -295,7 +297,19 @@ async function bildLaden(platz, datei) {
   catch (_) { URL.revokeObjectURL(url); throw new Error('Bild unlesbar'); }
   if (bilder[platz]) URL.revokeObjectURL(bilder[platz].url);
   bilder[platz] = { img, w: img.naturalWidth, h: img.naturalHeight, url, datei };
-  if (platz === 'zu') hintergrund = eckenFarbe(img);
+  if (platz === 'zu') { hintergrund = eckenFarbe(img); hintergrundBild = unscharf(img); }
+}
+
+// Ränder, die das Bild nicht füllt: dasselbe Bild stark verkleinert und
+// wieder vergrößert (wirkt unscharf), damit die Wand weitergeht
+let hintergrundBild = null;
+function unscharf(img) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 40; c.height = Math.max(1, Math.round(40 * img.naturalHeight / img.naturalWidth));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } catch (_) { return null; }
 }
 
 // Hintergrund = mittlere Farbe der oberen Ecken, damit Ränder nicht auffallen
@@ -438,6 +452,11 @@ $('mund-markieren').addEventListener('click', () => {
   mundModusSetzen(!mundModus);
   merken();
   if (mundModus) { plaetzeAnzeigen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
+});
+$('nur-mund').addEventListener('change', e => {
+  zustand.nurMund = e.target.checked;
+  if (zustand.nurMund && !zustand.mundGesetzt) { mundModusSetzen(true); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
+  merken();
 });
 $('mund-b').addEventListener('input', e => { zustand.mund.w = Number(e.target.value); mundReglerAnzeigen(); merken(); });
 $('mund-h').addEventListener('input', e => { zustand.mund.h = Number(e.target.value); mundReglerAnzeigen(); merken(); });
@@ -864,10 +883,10 @@ function umbrechen(text, maxB) {
 }
 
 // Maße einer Sprechblase für einen Satz
-function blasenMasse(satz, W) {
+function blasenMasse(satz, W, breitenAnteil = 0.38) {
   const faktor = zustand.blasenGroesse;
   let groesse = Math.round(W * 0.05 * faktor);
-  const breite = Math.min(W * 0.8, W * 0.38 * faktor);
+  const breite = Math.min(W * 0.84, W * breitenAnteil * faktor);
   ctx.font = `600 ${groesse}px ${SANS}`;
   let zeilen = umbrechen(satz, breite);
   if (zeilen.length > 6) { groesse = Math.round(groesse * 0.8); ctx.font = `600 ${groesse}px ${SANS}`; zeilen = umbrechen(satz, breite); }
@@ -877,26 +896,32 @@ function blasenMasse(satz, W) {
 
 // Automatischer Platz: möglichst nicht aufs Gesicht, nah am Mund, lieber oberhalb
 let blasenCache = { schluessel: '', ort: null };
-function blasenPlatz(W, H, f, bw, bh) {
+// Probiert schmale und breite Blasen (breit und flach passt oft über den Kopf)
+function blasenPlatz(W, H, f, liste) {
   const m = mundOrt(f);
-  const schluessel = [W, H, Math.round(f.links), Math.round(f.oben), Math.round(f.bw), Math.round(bw), Math.round(bh), Math.round(m.x), Math.round(m.y), Math.round(m.rx)].join('|');
+  const schluessel = [W, H, Math.round(f.links), Math.round(f.oben), Math.round(f.bw), Math.round(m.x), Math.round(m.y), Math.round(m.rx), zustand.blasenGroesse, liste.join('|')].join('|');
   if (blasenCache.schluessel === schluessel) return blasenCache.ort;
   const gw = Math.min(f.bw * 0.55, Math.max(m.rx * 2 * 3, f.bw * 0.25));
   const gesicht = { x: m.x - gw / 2, y: m.y - gw * 0.9, w: gw, h: gw * 1.2 };
   const figur = { x: f.links, y: f.oben, w: f.bw, h: f.bh };
   const ueberlapp = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  const rand = W * 0.03, flaeche = bw * bh;
-  let bester = { x: W / 2, y: H * 0.15 }, punkte = Infinity;
+  const rand = W * 0.03;
+  let bester = { x: W / 2, y: H * 0.15, breite: 0.38 }, punkte = Infinity;
+  [0.38, 0.5, 0.62, 0.78].forEach((breite, stufe) => {
+  const masse = liste.map(s => blasenMasse(s, W, breite));
+  const bw = Math.max(...masse.map(a => a.bw)), bh = Math.max(...masse.map(a => a.bh)), flaeche = bw * bh;
   for (let i = 0; i <= 10; i++) {
     for (let j = 0; j <= 14; j++) {
       const cx = bw + 2 * rand >= W ? W / 2 : rand + bw / 2 + (W - 2 * rand - bw) * i / 10;
       const cy = bh + 2 * rand >= H ? H / 2 : rand + bh / 2 + (H - 2 * rand - bh) * j / 14;
       const r = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
       const p = 30 * ueberlapp(r, gesicht) / flaeche + ueberlapp(r, figur) / flaeche
-        + 0.6 * Math.hypot(cx - m.x, cy - m.y) / W + (cy > m.y - m.ry ? 3 : 0); // nie unters Kinn, lieber über den Kopf
-      if (p < punkte) { punkte = p; bester = { x: cx, y: cy }; }
+        + 0.6 * Math.hypot(cx - m.x, cy - m.y) / W + (cy > m.y - m.ry ? 3 : 0) // nie unters Kinn, lieber über den Kopf
+        + 0.04 * stufe;
+      if (p < punkte) { punkte = p; bester = { x: cx, y: cy, breite }; }
     }
   }
+  });
   blasenCache = { schluessel, ort: bester };
   return bester;
 }
@@ -921,11 +946,10 @@ function textZeichnen(satz, liste, W, H, f) {
     return;
   }
   // Sprechblase wie im Comic: weiß, dicker dunkler Rand, Spitze zeigt auf den Mund
-  const alle = liste.map(s => blasenMasse(s, W));
-  const groesste = { bw: Math.max(...alle.map(a => a.bw)), bh: Math.max(...alle.map(a => a.bh)) };
-  const b = blasenMasse(satz, W);
+  const auto = blasenPlatz(W, H, f, liste);
+  const b = blasenMasse(satz, W, auto.breite);
   const eigen = zustand.blasen[zustand.format];
-  const mitte = eigen ? { x: eigen.x * W, y: eigen.y * H } : blasenPlatz(W, H, f, groesste.bw, groesste.bh);
+  const mitte = eigen ? { x: eigen.x * W, y: eigen.y * H } : auto;
   const x = Math.min(W - b.bw - 4, Math.max(4, mitte.x - b.bw / 2));
   const y = Math.min(H - b.bh - 4, Math.max(4, mitte.y - b.bh / 2));
   letzteBlase = { x, y, w: b.bw, h: b.bh };
@@ -970,6 +994,12 @@ function zeichnen() {
   const zeit = performance.now() / 1000;
   ctx.fillStyle = hintergrund;
   ctx.fillRect(0, 0, W, H);
+  if (hintergrundBild && bilder.zu) {
+    const hb = hintergrundBild, sk = Math.max(W / hb.width, H / hb.height) * 1.1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(hb, (W - hb.width * sk) / 2, (H - hb.height * sk) / 2, hb.width * sk, hb.height * sk);
+  }
   const z = bilder.zu;
   if (!z) {
     letzteBlase = null;
@@ -985,6 +1015,10 @@ function zeichnen() {
   let platz = mundBild, mitMund = false;
   if (info.mimik !== 'normal') platz = info.mimik;
   else if (info.geste) { platz = info.geste; mitMund = zustand.mundGesetzt; }
+  else if (zustand.nurMund && zustand.mundGesetzt) {
+    platz = info.mund === 0 && bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus ? 'blinzeln' : 'zu';
+    mitMund = info.mund > 0;
+  }
   else if (info.mund === 0 && bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus) platz = 'blinzeln';
 
   const fit = Math.min(W / z.w, H / z.h) * zustand.figur.s;
@@ -1135,6 +1169,7 @@ function wahlAnzeigen() {
   $('hoehe').value = zustand.hoehe; $('hoehe-wert').textContent = Math.round(zustand.hoehe * 100) + ' %';
   $('figur-groesse').value = zustand.figur.s; $('figur-wert').textContent = Math.round(zustand.figur.s * 100) + ' %';
   $('blase-teil').hidden = zustand.textArt !== 'blase';
+  $('nur-mund').checked = !!zustand.nurMund;
   $('blase-groesse').value = zustand.blasenGroesse; $('blase-wert').textContent = Math.round(zustand.blasenGroesse * 100) + ' %';
   const eigen = !!zustand.blasen[zustand.format];
   $('blase-info').textContent = eigen

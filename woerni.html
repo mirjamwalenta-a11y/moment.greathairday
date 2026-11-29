@@ -145,8 +145,16 @@ details[open] summary{margin-bottom:8px;}
   <section class="card">
     <div class="label">3 · Stimme</div>
     <div class="chips" data-wahl="stimmeArt">
+      <button data-wert="comic" aria-pressed="false">Comic (ohne Ton)</button>
       <button data-wert="computer" aria-pressed="true">Computerstimme</button>
       <button data-wert="aufnahme" aria-pressed="false">Eigene Aufnahme</button>
+    </div>
+
+    <div id="comic-teil" class="gruppe" hidden>
+      <p class="klein">Wörni spricht nicht, der Mund bleibt zu. Die Sprechblasen erscheinen nacheinander und bleiben so lange stehen, wie man zum Lesen braucht. Pro Satz wechseln Geste, Mimik und Bewegung, Wörni blinzelt ab und zu. Musik legst du danach in Instagram drauf.</p>
+      <div class="feld"><span class="feld-name">Lesetempo</span>
+        <div class="chips" data-wahl="lesetempo"><button data-wert="langsam" aria-pressed="false">Langsam</button><button data-wert="normal" aria-pressed="true">Normal</button><button data-wert="schnell" aria-pressed="false">Schnell</button></div></div>
+      <p class="klein" id="comic-dauer"></p>
     </div>
 
     <div id="computer-teil" class="gruppe">
@@ -265,7 +273,7 @@ const zustand = {
   figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
   mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },   // Anteil von „Mund zu“
   blasen: {}, blasenGroesse: 1,                 // Blasen-Mitte je Format (Anteil), leer = automatisch
-  tempo: 1, hoehe: 1, stimmeName: '', aufnahmeName: ''
+  tempo: 1, hoehe: 1, stimmeName: '', aufnahmeName: '', lesetempo: 'normal'
 };
 let mundModus = false;       // Mund wird gerade markiert
 const allePlaetze = () => [...PLAETZE, ...zustand.gesten.map(g => ({ id: g.id, name: g.name || 'Geste', info: 'Geste', geste: true }))];
@@ -932,7 +940,7 @@ $('text').addEventListener('input', e => {
   zustand.text = e.target.value;
   merken();
   clearTimeout(textTimer);
-  textTimer = setTimeout(saetzeAnzeigen, 300);
+  textTimer = setTimeout(() => { saetzeAnzeigen(); wahlAnzeigen(); }, 300);
 });
 
 // ── Ton ─────────────────────────────────────
@@ -1039,7 +1047,7 @@ function stimmeAnzeigen() {
     if (probeUrl) $('probehoeren').src = probeUrl; else $('probehoeren').removeAttribute('src');
   }
   if (stimme) $('stimme-text').textContent = `🎙 ${zustand.aufnahmeName || 'Aufnahme'} · ${stimme.buffer.duration.toFixed(1)} Sek.`;
-  $('video-teil').hidden = zustand.stimmeArt !== 'aufnahme' || !stimme;
+  $('video-teil').hidden = !(zustand.stimmeArt === 'comic' || (zustand.stimmeArt === 'aufnahme' && stimme));
 }
 
 $('stimme-datei').addEventListener('change', async e => {
@@ -1241,6 +1249,30 @@ function aufnahmeAbspielen(ziel) {
   return w;
 }
 
+// Comic ohne Ton: jede Sprechblase so lange, wie man zum Lesen braucht
+const LESE_SEK_JE_ZEICHEN = { langsam: 0.085, normal: 0.065, schnell: 0.05 };
+const COMIC_VORLAUF = 0.6, COMIC_NACHLAUF = 1.5;
+function comicZeiten(liste) {
+  const jeZeichen = LESE_SEK_JE_ZEICHEN[zustand.lesetempo] || LESE_SEK_JE_ZEICHEN.normal;
+  let t = COMIC_VORLAUF;
+  const zeiten = liste.map(satz => {
+    const von = t, dauer = Math.max(1.8, 0.6 + satz.length * jeZeichen);
+    t += dauer;
+    return { von, bis: t };
+  });
+  return { zeiten, dauer: t + COMIC_NACHLAUF };
+}
+function comicAbspielen() {
+  const liste = saetze();
+  if (!liste.length) { alert('Schreib zuerst, was in den Sprechblasen stehen soll.'); return null; }
+  const { zeiten, dauer } = comicZeiten(liste);
+  const w = { art: 'comic', liste, zeiten, dauer, start: performance.now() / 1000 };
+  wiedergabe = w;
+  setTimeout(() => { if (wiedergabe === w) stoppen(); }, dauer * 1000);
+  playAnzeigen();
+  return w;
+}
+
 function stoppen() {
   const w = wiedergabe;
   wiedergabe = null;
@@ -1259,7 +1291,8 @@ $('play').addEventListener('click', () => {
   if (!bilder.zu) { alert('Wähl zuerst das Bild „Mund zu“.'); return; }
   if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
   ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
-  if (zustand.stimmeArt === 'aufnahme') {
+  if (zustand.stimmeArt === 'comic') comicAbspielen();
+  else if (zustand.stimmeArt === 'aufnahme') {
     if (!stimme) { alert('Nimm zuerst deine Stimme auf oder wähl eine Aufnahme.'); return; }
     aufnahmeAbspielen();
   } else computerAbspielen();
@@ -1271,6 +1304,15 @@ function aktuell() {
   const w = wiedergabe;
   const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', geste: null, aktion: 'normal', spricht: false };
   if (!w) return ruhe;
+  if (w.art === 'comic') {
+    const tt = performance.now() / 1000 - w.start;
+    let satz = -1;
+    w.zeiten.forEach((z, i) => { if (tt >= z.von) satz = i; });
+    if (satz < 0) return { ...ruhe, ohneText: true };
+    const s = w.liste[satz], z = w.zeiten[satz];
+    // Blase blendet in 0,25 s ein
+    return { ...ruhe, satz, mimik: mimikVon(s), geste: gesteVon(s), aktion: aktionVon(s), textAlpha: Math.min(1, (tt - z.von) / 0.25) };
+  }
   if (w.art === 'computer') {
     // ohne Ereignisse der Stimme: nach dem geschätzten Plan zum nächsten Satz
     if (!w.ereignis && w.spricht && w.plan && w.satz < w.liste.length - 1 && performance.now() / 1000 - w.satzStart > w.plan.dauer + 0.35) {
@@ -1750,7 +1792,10 @@ function zeichnen() {
   }
   if (!ausrichten) {
     const liste = wiedergabe ? wiedergabe.liste : saetze();
-    textZeichnen(liste[info.satz] || '', liste, W, H, f);
+    ctx.save();
+    ctx.globalAlpha = info.textAlpha ?? 1;
+    textZeichnen(info.ohneText ? '' : (liste[info.satz] || ''), liste, W, H, f);
+    ctx.restore();
   } else letzteBlase = null;
 }
 
@@ -1843,6 +1888,8 @@ function wahlAnzeigen() {
     gruppe.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(zustand[gruppe.dataset.wahl] === b.dataset.wert)));
   });
   $('computer-teil').hidden = zustand.stimmeArt !== 'computer';
+  $('comic-teil').hidden = zustand.stimmeArt !== 'comic';
+  if (zustand.stimmeArt === 'comic') $('comic-dauer').textContent = `Das Video wird etwa ${Math.round(comicZeiten(saetze()).dauer)} Sekunden lang.`;
   $('aufnahme-teil').hidden = zustand.stimmeArt !== 'aufnahme';
   $('tempo').value = zustand.tempo; $('tempo-wert').textContent = Math.round(zustand.tempo * 100) + ' %';
   $('hoehe').value = zustand.hoehe; $('hoehe-wert').textContent = Math.round(zustand.hoehe * 100) + ' %';
@@ -1876,7 +1923,9 @@ for (const [id, setzen] of [
 const NACHLAUF = 0.8;
 let ergebnisUrl = null, ergebnisDatei = null;
 $('erstellen').addEventListener('click', async () => {
-  if (!stimme || !bilder.zu) { alert('Dafür brauchst du das Bild „Mund zu“ und eine Aufnahme.'); return; }
+  const comic = zustand.stimmeArt === 'comic';
+  if (!bilder.zu || (!comic && !stimme)) { alert(comic ? 'Dafür brauchst du das Bild „Mund zu“.' : 'Dafür brauchst du das Bild „Mund zu“ und eine Aufnahme.'); return; }
+  if (comic && !saetze().length) { alert('Schreib zuerst, was in den Sprechblasen stehen soll.'); return; }
   if (!window.MediaRecorder || !leinwand.captureStream) {
     alert('Dieser Browser kann leider keine Videos erstellen. Bitte Safari (iPhone/iPad) oder Chrome (Android) in der neuesten Version verwenden.');
     return;
@@ -1884,11 +1933,11 @@ $('erstellen').addEventListener('click', async () => {
   stoppen();
   if (mundModus) { zustand.mundGesetzt = true; mundModusSetzen(false); merken(); }
   ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
-  const a = tonKontext();
-  const ziel = a.createMediaStreamDestination();
+  const a = comic ? null : tonKontext();
+  const ziel = comic ? null : a.createMediaStreamDestination();
   const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
   const strom = leinwand.captureStream(30);
-  strom.addTrack(ziel.stream.getAudioTracks()[0]);
+  if (!comic) strom.addTrack(ziel.stream.getAudioTracks()[0]);
   let rec;
   try { rec = new MediaRecorder(strom, { mimeType: mime || undefined, videoBitsPerSecond: 8000000 }); }
   catch (e) { alert('Das Video konnte nicht erstellt werden: ' + e.message); return; }
@@ -1903,15 +1952,26 @@ $('erstellen').addEventListener('click', async () => {
 
   const fertig = new Promise(ok => { rec.onstop = ok; });
   rec.start(1000);
-  const w = aufnahmeAbspielen(ziel);
-  const dauer = stimme.buffer.duration + (w.start - a.currentTime) + NACHLAUF;
-  await new Promise(ok => {
-    const iv = setInterval(() => {
-      const t = a.currentTime - w.start;
-      $('balken').style.width = Math.min(100, Math.max(0, t / (dauer - 0.5) * 100)) + '%';
-      if (t >= stimme.buffer.duration + NACHLAUF || wiedergabe !== w) { clearInterval(iv); ok(); }
-    }, 100);
-  });
+  if (comic) {
+    const w = comicAbspielen();
+    await new Promise(ok => {
+      const iv = setInterval(() => {
+        const t = performance.now() / 1000 - w.start;
+        $('balken').style.width = Math.min(100, Math.max(0, t / w.dauer * 100)) + '%';
+        if (t >= w.dauer || wiedergabe !== w) { clearInterval(iv); ok(); }
+      }, 100);
+    });
+  } else {
+    const w = aufnahmeAbspielen(ziel);
+    const dauer = stimme.buffer.duration + (w.start - a.currentTime) + NACHLAUF;
+    await new Promise(ok => {
+      const iv = setInterval(() => {
+        const t = a.currentTime - w.start;
+        $('balken').style.width = Math.min(100, Math.max(0, t / (dauer - 0.5) * 100)) + '%';
+        if (t >= stimme.buffer.duration + NACHLAUF || wiedergabe !== w) { clearInterval(iv); ok(); }
+      }, 100);
+    });
+  }
   rec.stop();
   await fertig;
   stoppen();

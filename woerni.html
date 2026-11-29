@@ -549,22 +549,31 @@ function stimmeAnalysieren(buffer) {
   const sortiert = Array.from(rms).sort((a, b) => a - b);
   const boden = sortiert[Math.floor(n * 0.1)] || 0;
   const oben = Math.max(boden + 1e-4, sortiert[Math.floor(n * 0.95)] || 0);
-  const laut = new Float32Array(n), mund = new Uint8Array(n);
+  const laut = new Float32Array(n), mund = new Uint8Array(n), ruhig = new Float32Array(n);
   let g = 0;
   for (let i = 0; i < n; i++) {
     const v = Math.min(1.2, Math.max(0, (rms[i] - boden) / (oben - boden)));
     g += (v - g) * (v > g ? 0.6 : 0.3);
     laut[i] = g;
   }
-  // Mundstellung mit Mindestdauer, damit nichts flackert
-  const roh = v => v < 0.15 ? 0 : v < 0.5 ? 1 : 2;
-  let jetzt = 0, kand = -1, kandStart = 0;
+  // Langsame Lautstärke (vor- und rückwärts geglättet) nur für die
+  // Körperbewegung, sonst zittert die Figur bei jeder Silbe
+  let r = 0;
+  for (let i = 0; i < n; i++) { r += (Math.min(1, laut[i]) - r) * 0.05; ruhig[i] = r; }
+  r = ruhig[n - 1] || 0;
+  for (let i = n - 1; i >= 0; i--) { r += (ruhig[i] - r) * 0.05; ruhig[i] = r; }
+  // Mundstellung mit Schwellen-Abstand und Mindestdauer (80 ms), damit nichts flackert
+  const HALTEN = 8;
+  let jetzt = 0, seit = -HALTEN;
   for (let i = 0; i < n; i++) {
-    const r = roh(laut[i]);
-    if (r === jetzt) { kand = -1; mund[i] = jetzt; continue; }
-    if (r !== kand) { kand = r; kandStart = i; }
-    if (i - kandStart >= 2) { jetzt = r; mund.fill(jetzt, kandStart, i + 1); kand = -1; }
-    else mund[i] = jetzt;
+    const v = laut[i];
+    let ziel = jetzt;
+    if (jetzt === 0) { if (v > 0.2) ziel = v > 0.6 ? 2 : 1; }
+    else if (v < 0.1) ziel = 0;
+    else if (jetzt === 1 && v > 0.6) ziel = 2;
+    else if (jetzt === 2 && v < 0.4) ziel = 1;
+    if (ziel !== jetzt && i - seit >= HALTEN) { jetzt = ziel; seit = i; }
+    mund[i] = jetzt;
   }
   // Sprechbereich und Pausen (für die Satzwechsel)
   let erste = 0, letzte = n - 1;
@@ -576,7 +585,7 @@ function stimmeAnalysieren(buffer) {
     if (laut[i] < 0.15) { if (von < 0) von = i; }
     else if (von >= 0) { if (i - von >= 18) luecken.push({ von, bis: i }); von = -1; }
   }
-  return { laut, mund, n, erste, letzte, luecken };
+  return { laut, ruhig, mund, n, erste, letzte, luecken };
 }
 
 // Satzzeiten in Sekunden: an den längsten Pausen, sonst nach Textlänge
@@ -707,7 +716,14 @@ function sprechPlan(text, rate) {
     t += d;
   }
   zeit[klein.length] = t;
-  return { ev, zeit, dauer: t };
+  // Wechsel, die kürzer als 80 ms wären, weglassen (sonst flackert der Mund)
+  const ruhig = [];
+  for (const e of ev) {
+    const letzt = ruhig[ruhig.length - 1];
+    if (letzt && (e.m === letzt.m || e.t - letzt.t < 0.08)) continue;
+    ruhig.push(e);
+  }
+  return { ev: ruhig, zeit, dauer: t };
 }
 function planMund(plan, tt) {
   if (!plan || tt < 0) return 0;
@@ -800,7 +816,7 @@ function aktuell() {
   if (w.art === 'computer') {
     const tt = performance.now() / 1000 - w.satzStart;
     const mund = w.spricht ? planMund(w.plan, tt) : 0;
-    lautGlatt += (mund / 2 - lautGlatt) * 0.25;
+    lautGlatt += ((w.spricht ? 0.5 : 0) - lautGlatt) * 0.04;
     const s = w.liste[w.satz] || '';
     return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(s), geste: gesteVon(s), aktion: aktionVon(s), spricht: w.spricht };
   }
@@ -813,7 +829,7 @@ function aktuell() {
   const imSatz = z && tt >= z.von - 0.15 && tt <= z.bis + 0.3;
   const s = w.liste[satz] || '';
   return {
-    mund: drin ? an.mund[f] : 0, laut: drin ? Math.min(1, an.laut[f]) : 0, satz,
+    mund: drin ? an.mund[f] : 0, laut: drin ? (an.ruhig ? an.ruhig[f] : 0) : 0, satz,
     mimik: imSatz ? mimikVon(s) : 'normal', geste: imSatz ? gesteVon(s) : null, aktion: imSatz ? aktionVon(s) : 'normal', spricht: drin
   };
 }
@@ -828,39 +844,45 @@ function bildZeichnen(platz, f, alpha, k = ctx) {
   // Enger geschnittenes Bild (z. B. Geste): Kanten weich auslaufen lassen,
   // damit kein harter Rahmen im Bild steht
   const deckt = x <= f.links + 1 && y <= f.oben + 1 && x + w >= f.links + f.bw - 1 && y + h >= f.oben + f.bh - 1;
-  if (k === ctx && alpha === 1 && !deckt && ctx.getTransform) { weichZeichnen(b.img, x, y, w, h, f); return; }
+  if (k === ctx && alpha === 1 && !deckt) { weichZeichnen(b, platz, x, y, w, h, f); return; }
   k.globalAlpha = alpha;
   k.drawImage(b.img, x, y, w, h);
   k.globalAlpha = 1;
 }
 
-const weich = document.createElement('canvas'), wk = weich.getContext('2d');
-function weichZeichnen(img, x, y, w, h, f) {
-  if (weich.width !== leinwand.width || weich.height !== leinwand.height) { weich.width = leinwand.width; weich.height = leinwand.height; }
-  wk.setTransform(1, 0, 0, 1, 0, 0);
-  wk.clearRect(0, 0, weich.width, weich.height);
-  wk.setTransform(ctx.getTransform());
-  wk.globalCompositeOperation = 'source-over';
-  wk.drawImage(img, x, y, w, h);
-  wk.globalCompositeOperation = 'destination-in';
-  const r = Math.min(w, h) * 0.08;
-  // je Kante, die innerhalb von Wörnis Bildfläche liegt, ein Verlauf
-  const kanten = [
-    [x > f.links + 1, x, 0, x + r, 0], [x + w < f.links + f.bw - 1, x + w, 0, x + w - r, 0],
-    [y > f.oben + 1, 0, y, 0, y + r], [y + h < f.oben + f.bh - 1, 0, y + h, 0, y + h - r]
-  ];
-  for (const [aktiv, x0, y0, x1, y1] of kanten) {
-    if (!aktiv) continue;
-    const g = wk.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
-    wk.fillStyle = g;
-    wk.fillRect(x - 2, y - 2, w + 4, h + 4);
+// Vorbereitete Bilder (einmal rechnen statt bei jedem Bild): Gesten mit
+// weichem Rand und Mund-Ausschnitte mit weichem Oval. Spart pro Bild zwei
+// Durchgänge über die ganze Leinwand, sonst ruckelt es auf dem Handy.
+const vorrat = new Map();
+function vorbereitet(schluessel, machen) {
+  if (!vorrat.has(schluessel)) {
+    if (vorrat.size > 40) vorrat.clear();
+    vorrat.set(schluessel, machen());
   }
-  wk.globalCompositeOperation = 'source-over';
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(weich, 0, 0);
-  ctx.restore();
+  return vorrat.get(schluessel);
+}
+
+function weichZeichnen(b, platz, x, y, w, h, f) {
+  const kanten = [x > f.links + 1, x + w < f.links + f.bw - 1, y > f.oben + 1, y + h < f.oben + f.bh - 1];
+  const bild = vorbereitet(['weich', platz, b.url, kanten.join()].join('|'), () => {
+    const c = document.createElement('canvas');
+    const mass = Math.min(1, 1600 / Math.max(b.w, b.h));
+    c.width = Math.round(b.w * mass); c.height = Math.round(b.h * mass);
+    const k = c.getContext('2d');
+    k.drawImage(b.img, 0, 0, c.width, c.height);
+    k.globalCompositeOperation = 'destination-in';
+    const r = Math.min(c.width, c.height) * 0.08;
+    const verlaeufe = [[0, 0, r, 0], [c.width, 0, c.width - r, 0], [0, 0, 0, r], [0, c.height, 0, c.height - r]];
+    verlaeufe.forEach(([x0, y0, x1, y1], i) => {
+      if (!kanten[i]) return;
+      const g = k.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      k.fillStyle = g;
+      k.fillRect(0, 0, c.width, c.height);
+    });
+    return c;
+  });
+  ctx.drawImage(bild, x, y, w, h);
 }
 
 // Mundpunkt und -größe in Leinwand-Koordinaten (ohne Bewegung)
@@ -869,32 +891,35 @@ function mundOrt(f) {
   return { x: f.links + m.x * f.bw, y: f.oben + m.y * f.bh, rx: m.w * f.bw / 2, ry: m.h * f.bh / 2 };
 }
 
-// Bei einer Geste: Mund aus „zu/halb/offen“ weich in das Gesten-Bild einblenden
-const ueber = document.createElement('canvas'), uk = ueber.getContext('2d');
+// Mund aus „zu/halb/offen“ weich über das aktuelle Bild legen
 function mundEinblenden(platz, f) {
-  if (!bilder[platz] || !ctx.getTransform) return;
-  if (ueber.width !== leinwand.width || ueber.height !== leinwand.height) { ueber.width = leinwand.width; ueber.height = leinwand.height; }
-  uk.setTransform(1, 0, 0, 1, 0, 0);
-  uk.clearRect(0, 0, ueber.width, ueber.height);
-  uk.setTransform(ctx.getTransform());
-  const m = mundOrt(f);
-  uk.save();
-  uk.beginPath();
-  uk.rect(m.x - m.rx, m.y - m.ry, m.rx * 2, m.ry * 2);
-  uk.clip();
-  bildZeichnen(platz, f, 1, uk);
-  uk.globalCompositeOperation = 'destination-in';
-  uk.translate(m.x, m.y);
-  uk.scale(m.rx, m.ry);
-  const g = uk.createRadialGradient(0, 0, 0, 0, 0, 1);
-  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.65, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  uk.fillStyle = g;
-  uk.fillRect(-1, -1, 2, 2);
-  uk.restore();
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(ueber, 0, 0);
-  ctx.restore();
+  const b = bilder[platz], z = bilder.zu;
+  if (!b || !z) return;
+  const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
+  const m = zustand.mund;
+  const sprite = vorbereitet(['mund', platz, b.url, a.s, a.x, a.y, m.x, m.y, m.w, m.h].join('|'), () => {
+    // alles in Einheiten von Wörnis Bildbreite (bw = 1)
+    const bhn = z.h / z.w, sw = a.s, sh = a.s * b.h / b.w;
+    const links = 0.5 + a.x - sw / 2, oben = bhn / 2 + a.y - sh / 2;
+    const proEinheit = b.w / sw;
+    const qx = (m.x - m.w / 2 - links) * proEinheit, qy = ((m.y - m.h / 2) * bhn - oben) * proEinheit;
+    const qw = m.w * proEinheit, qh = m.h * bhn * proEinheit;
+    const c = document.createElement('canvas');
+    const mass = Math.min(1, 400 / Math.max(qw, qh));
+    c.width = Math.max(1, Math.round(qw * mass)); c.height = Math.max(1, Math.round(qh * mass));
+    const k = c.getContext('2d');
+    k.drawImage(b.img, qx, qy, qw, qh, 0, 0, c.width, c.height);
+    k.globalCompositeOperation = 'destination-in';
+    k.translate(c.width / 2, c.height / 2);
+    k.scale(c.width / 2, c.height / 2);
+    const g = k.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.65, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    k.fillStyle = g;
+    k.fillRect(-1, -1, 2, 2);
+    return c;
+  });
+  const o = mundOrt(f);
+  ctx.drawImage(sprite, o.x - o.rx, o.y - o.ry, o.rx * 2, o.ry * 2);
 }
 
 function rundesRechteck(x, y, w, h, r, k = ctx) {
@@ -1032,10 +1057,18 @@ function zeichnen() {
   ctx.fillStyle = hintergrund;
   ctx.fillRect(0, 0, W, H);
   if (hintergrundBild && bilder.zu) {
-    const hb = hintergrundBild, sk = Math.max(W / hb.width, H / hb.height) * 1.1;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(hb, (W - hb.width * sk) / 2, (H - hb.height * sk) / 2, hb.width * sk, hb.height * sk);
+    // einmal in Leinwandgröße vorbereiten, danach nur noch kopieren
+    const hb = hintergrundBild;
+    const fertig = vorbereitet(['hg', bilder.zu.url, W, H].join('|'), () => {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const k = c.getContext('2d'), sk = Math.max(W / hb.width, H / hb.height) * 1.1;
+      k.imageSmoothingEnabled = true;
+      k.imageSmoothingQuality = 'high';
+      k.drawImage(hb, (W - hb.width * sk) / 2, (H - hb.height * sk) / 2, hb.width * sk, hb.height * sk);
+      return c;
+    });
+    ctx.drawImage(fertig, 0, 0);
   }
   const z = bilder.zu;
   if (!z) {
@@ -1067,9 +1100,9 @@ function zeichnen() {
   // Bewegung: Atmen, leichtes Wiegen, beim Sprechen Wippen
   const k = ausrichten || mundModus ? 0 : BEWEGUNG[zustand.bewegung];
   const l = info.laut;
-  let rot = k * (0.006 * Math.sin(zeit * 0.9) + l * 0.012 * Math.sin(zeit * 3.1));
+  let rot = k * (0.006 * Math.sin(zeit * 0.9) + l * 0.008 * Math.sin(zeit * 2.2));
   let sk = 1 + k * 0.006 * Math.sin(zeit * 1.7);
-  let dx = 0, dy = -k * l * 0.012 * bh;
+  let dx = 0, dy = -k * l * 0.008 * bh;
   if (info.mimik === 'lachen') dy -= k * Math.abs(Math.sin(zeit * 7)) * 0.008 * bh;
   if (info.mimik === 'schreien') { dx += k * (Math.sin(zeit * 37) + Math.sin(zeit * 23)) * 0.002 * bw; sk *= 1.015; }
   if (info.mimik === 'fluestern') rot += k * 0.015;
@@ -1118,7 +1151,13 @@ function zeichnen() {
   } else letzteBlase = null;
 }
 
-function schleife() { zeichnen(); requestAnimationFrame(schleife); }
+// 30 Bilder pro Sekunde reichen (so viele nimmt auch das Video auf) und
+// halbieren die Arbeit fürs Handy
+let letztesBild = 0;
+function schleife(t) {
+  if (!t || t - letztesBild >= 31) { letztesBild = t || 0; zeichnen(); }
+  requestAnimationFrame(schleife);
+}
 
 function formatSetzen() {
   const [W, H] = FORMATE[zustand.format];

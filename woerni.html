@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wörni spricht">
+<meta name="theme-color" content="#F5F0EA">
+<title>Wörni spricht — A great hair day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,500&display=swap" rel="stylesheet">
+<style>
+/* Gestaltung 1:1 wie „Clips & Fotos“ (montage.html), keine neuen Farben */
+:root{
+  --bg:#F5F0EA;--surface:#FCFAF5;--ink:#1C1B19;--sub:#5B5750;
+  --line:#E4DCCD;--gold:#8A7346;--gold-light:#EFE6D4;--gold-ink:#5a4a28;--warn:#8A3B22;--warn-bg:#F3E1DA;
+  --serif:'Playfair Display',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--r:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;justify-content:center;min-height:100vh;}
+.wrap{width:100%;max-width:480px;padding:22px 16px 60px;display:flex;flex-direction:column;gap:18px;}
+header{text-align:center;padding:6px 0 2px;}
+.zurueck{align-self:flex-start;font-size:13px;color:var(--sub);text-decoration:none;}
+.wordmark{font-family:var(--serif);font-weight:700;font-size:26px;}
+.wordmark span{color:var(--gold);}
+.rule{width:64px;height:2px;background:var(--gold);margin:12px auto;}
+.intro{font-size:14px;color:var(--sub);line-height:1.5;}
+.label{font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--gold);}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;display:flex;flex-direction:column;gap:10px;}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;font:600 13px var(--sans);color:var(--ink);cursor:pointer;text-align:center;}
+.btn.haupt{background:var(--gold);border-color:var(--gold);color:#fff;}
+.btn.neu{width:100%;padding:13px;font-size:15px;background:var(--ink);border-color:var(--ink);color:#fff;display:block;}
+.btn:disabled{opacity:.5;cursor:default;}
+.btn.aktiv{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);}
+.hinweis{font-size:13px;line-height:1.45;color:var(--gold-ink);background:var(--gold-light);border-radius:10px;padding:8px 11px;}
+.hinweis.warnung{color:var(--warn);background:var(--warn-bg);}
+.fuss{font-size:12px;color:var(--sub);line-height:1.5;text-align:center;}
+.fuss a{color:var(--gold-ink);}
+.buehne{position:relative;align-self:center;width:100%;}
+.buehne canvas{width:100%;display:block;border-radius:12px;background:var(--ink);touch-action:none;}
+.play{position:absolute;left:12px;bottom:12px;width:52px;height:52px;border-radius:50%;border:none;background:rgba(28,27,25,.6);color:#fff;font-size:22px;cursor:pointer;}
+.gross-btn{position:absolute;right:12px;bottom:12px;width:52px;height:52px;border-radius:50%;border:none;background:rgba(28,27,25,.6);color:#fff;font-size:20px;cursor:pointer;}
+.buehne.gross{position:fixed;inset:0;width:auto;z-index:30;background:var(--ink);display:flex;align-items:center;justify-content:center;}
+.buehne.gross canvas{width:auto;height:auto;max-width:100%;max-height:100%;border-radius:0;}
+input[type=range]{width:100%;accent-color:var(--gold);}
+.reihe{display:flex;align-items:center;gap:8px;font-size:13px;}
+.reihe .wert{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--sub);}
+.chips{display:flex;flex-wrap:wrap;gap:6px;}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:6px 11px;font:500 13px var(--sans);color:var(--ink);cursor:pointer;}
+.chips button[aria-pressed="true"]{background:var(--gold-light);border-color:var(--gold);color:var(--gold-ink);font-weight:600;}
+.klein{font-size:12px;color:var(--sub);}
+.knoepfe{display:flex;flex-wrap:wrap;gap:8px;}
+.eingabe{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:500 15px var(--sans);background:var(--surface);color:var(--ink);}
+textarea.eingabe{resize:vertical;min-height:110px;line-height:1.45;}
+.teil{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg);}
+.teil-kopf{display:flex;align-items:center;gap:10px;}
+.teil-kopf img,.teil-kopf .leer{width:44px;height:55px;border-radius:6px;background:var(--ink);flex:0 0 auto;object-fit:cover;}
+.teil-kopf .name{font-size:13px;font-weight:600;line-height:1.35;}
+.teil-kopf .name small{display:block;font-weight:400;color:var(--sub);}
+.teil-kopf .knoepfe{margin-left:auto;gap:4px;flex-wrap:nowrap;}
+.teil-kopf .btn{padding:6px 9px;}
+.feld{display:flex;flex-direction:column;gap:4px;}
+.feld-name{font-size:11px;font-weight:600;color:var(--sub);}
+.gruppe{display:flex;flex-direction:column;gap:10px;}
+.balken{height:8px;background:var(--gold-light);border-radius:4px;overflow:hidden;}
+.balken div{height:100%;width:0;background:var(--gold);transition:width .2s;}
+.ergebnis video{width:100%;align-self:center;border-radius:12px;background:var(--ink);}
+.satz{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:13px;line-height:1.35;}
+.satz select{width:auto;padding:5px 8px;font-size:13px;}
+details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--gold-ink);}
+details[open] summary{margin-bottom:8px;}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+[hidden]{display:none!important;}
+</style>
+<script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
+</head>
+<body>
+<div class="wrap">
+  <a class="zurueck" href="index.html">← Zurück zu Moment</a>
+  <header>
+    <div class="wordmark">Wörni <span>spricht</span></div>
+    <div class="rule"></div>
+    <p class="intro">Deine Comic-Figur bewegt sich und spricht deinen Text. Du gibst Wörni ein paar Bilder (Mund zu, halb offen, offen), Moment wechselt sie passend zur Stimme. Alles bleibt auf deinem Gerät, nichts wird hochgeladen oder gepostet.</p>
+  </header>
+
+  <div class="buehne" id="buehne">
+    <canvas id="leinwand" width="1080" height="1350"></canvas>
+    <button class="play" id="play" aria-label="Abspielen">▶</button>
+    <button class="gross-btn" id="gross" aria-label="Großansicht">⛶</button>
+  </div>
+  <p class="hinweis" id="ausrichten-hinweis" hidden></p>
+
+  <section class="card">
+    <div class="label">1 · Wörnis Bilder</div>
+    <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
+    <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
+    <div id="plaetze" class="gruppe"></div>
+    <p class="hinweis warnung" id="speicher-fehler" hidden>Deine Bilder können auf diesem Gerät nicht gemerkt werden (zu wenig Speicher oder privates Fenster). Es funktioniert trotzdem, nur sind die Bilder weg, wenn die App zugeht.</p>
+  </section>
+
+  <section class="card">
+    <div class="label">2 · Was sagt Wörni?</div>
+    <textarea class="eingabe" id="text" maxlength="1200" aria-label="Text, den Wörni spricht"></textarea>
+    <p class="klein">Jeder Satz bekommt seine eigene Sprechblase. Für jeden Satz kannst du eine Mimik wählen, sobald du dafür ein Bild hast.</p>
+    <div id="saetze" class="gruppe"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">3 · Stimme</div>
+    <div class="chips" data-wahl="stimmeArt">
+      <button data-wert="computer" aria-pressed="true">Computerstimme</button>
+      <button data-wert="aufnahme" aria-pressed="false">Eigene Aufnahme</button>
+    </div>
+
+    <div id="computer-teil" class="gruppe">
+      <div class="feld"><span class="feld-name">Stimme</span><select class="eingabe" id="stimme-auswahl"></select></div>
+      <label class="feld"><span class="reihe"><span class="feld-name">Tempo</span><span class="wert" id="tempo-wert"></span></span>
+        <input type="range" id="tempo" min="0.6" max="1.4" step="0.05"></label>
+      <label class="feld"><span class="reihe"><span class="feld-name">Tonhöhe</span><span class="wert" id="hoehe-wert"></span></span>
+        <input type="range" id="hoehe" min="0.5" max="1.5" step="0.05"></label>
+      <p class="hinweis" id="computer-hinweis">Mit ▶ spricht Wörni sofort. Die Computerstimme lässt der Browser aber nicht ins Video aufnehmen. Für ein Video mit Ton: Bildschirmaufnahme am Handy starten, ⛶ Großansicht öffnen und ▶ tippen. Oder oben „Eigene Aufnahme“ wählen.</p>
+      <p class="hinweis warnung" id="keine-stimme" hidden>Dieses Gerät hat keine deutsche Computerstimme. Wähl „Eigene Aufnahme“.</p>
+    </div>
+
+    <div id="aufnahme-teil" class="gruppe" hidden>
+      <p class="klein">Lies deinen Text vor oder wähl eine fertige Sprachaufnahme (z. B. ein Sprachmemo oder eine Datei aus einer Vorlese-App). Wörnis Mund folgt der Lautstärke, die Sprechblasen wechseln an den Pausen zwischen den Sätzen.</p>
+      <div class="knoepfe">
+        <button class="btn haupt" id="aufnehmen">🎙 Aufnahme starten</button>
+        <label class="btn" for="stimme-datei">📁 Aufnahme auswählen</label>
+        <input type="file" id="stimme-datei" accept="audio/*" hidden>
+      </div>
+      <div class="reihe" id="stimme-info" hidden><span id="stimme-text"></span><button class="btn" id="stimme-weg" style="margin-left:auto;">Entfernen</button></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">4 · Bild &amp; Bewegung</div>
+    <div class="feld"><span class="feld-name">Format</span>
+      <div class="chips" data-wahl="format"><button data-wert="post" aria-pressed="true">Post 4:5</button><button data-wert="reel" aria-pressed="false">Reel 9:16</button><button data-wert="quadrat" aria-pressed="false">Quadrat</button></div></div>
+    <div class="feld"><span class="feld-name">Text im Bild</span>
+      <div class="chips" data-wahl="textArt"><button data-wert="rechts" aria-pressed="true">Sprechblase rechts</button><button data-wert="links" aria-pressed="false">Sprechblase links</button><button data-wert="untertitel" aria-pressed="false">Untertitel</button><button data-wert="ohne" aria-pressed="false">Ohne Text</button></div></div>
+    <div class="feld"><span class="feld-name">Bewegung</span>
+      <div class="chips" data-wahl="bewegung"><button data-wert="ruhig" aria-pressed="false">Ruhig</button><button data-wert="normal" aria-pressed="true">Normal</button><button data-wert="lebhaft" aria-pressed="false">Lebhaft</button></div></div>
+    <label class="feld"><span class="reihe"><span class="feld-name">Größe von Wörni</span><span class="wert" id="figur-wert"></span></span>
+      <input type="range" id="figur-groesse" min="0.5" max="1.6" step="0.01"></label>
+    <p class="klein">Wörni verschieben: im Bild oben mit dem Finger ziehen.</p>
+  </section>
+
+  <div id="video-teil" class="gruppe" hidden>
+    <button class="btn neu" id="erstellen">Video erstellen</button>
+    <div id="fortschritt" class="card" hidden>
+      <div class="reihe"><span>Video wird erstellt …</span></div>
+      <div class="balken"><div id="balken"></div></div>
+      <p class="klein">Dauert so lange wie das Video. Bitte die App offen lassen und den Bildschirm nicht sperren.</p>
+    </div>
+    <div id="ergebnis" class="card ergebnis" hidden>
+      <div class="label">Fertig</div>
+      <video id="fertig" controls playsinline></video>
+      <button class="btn haupt" id="teilen">📲 Video teilen</button>
+      <button class="btn" id="speichern">⬇ Video aufs Handy speichern</button>
+      <p class="klein">iPhone: „Video teilen“ und dann „Video sichern“. Android: „Video aufs Handy speichern“, das Video liegt dann im Ordner „Downloads“.</p>
+      <div class="hinweis warnung" id="format-hinweis" hidden></div>
+    </div>
+  </div>
+
+  <p class="fuss">Mehrere Wörni-Videos mit Clips und Fotos verbinden: <a href="montage.html">Clips &amp; Fotos</a>.</p>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+// WÖRNI SPRICHT: Comic-Figur mit Lippenbewegung
+// ════════════════════════════════════════════
+// Je Mundstellung ein Bild (zu / halb / offen), dazu optional Blinzeln und
+// Mimiken. Die Leinwand wechselt die Bilder passend zur Stimme und bewegt
+// die Figur leicht (Atmen, Wippen, Kopfneigen).
+// Computerstimme: Web Speech API. Der Mund folgt einem Plan aus Silben und
+// Pausen, der bei jedem Wort-Ereignis der Stimme nachjustiert wird.
+// Eigene Aufnahme: Lautstärke-Hüllkurve (100 Werte pro Sekunde) steuert den
+// Mund; Satzwechsel liegen in den längsten Sprechpausen. Nur damit geht
+// „Video erstellen“ (Canvas + Ton über MediaRecorder).
+// Alles bleibt im Gerät (IndexedDB), nichts wird hochgeladen.
+
+const $ = id => document.getElementById(id);
+const SANS = "Inter, system-ui, sans-serif";
+const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+const FORMATE = { post: [1080, 1350], reel: [1080, 1920], quadrat: [1080, 1080] };
+const BEWEGUNG = { ruhig: 0.5, normal: 1, lebhaft: 1.8 };
+const PLAETZE = [
+  { id: 'zu', name: 'Mund zu', info: 'Pflicht · Grundbild, auch beim Zuhören' },
+  { id: 'halb', name: 'Mund halb offen', info: 'Für leise Silben' },
+  { id: 'offen', name: 'Mund offen', info: 'Für laute Silben (a, o)' },
+  { id: 'blinzeln', name: 'Augen zu', info: 'Optional · zum Blinzeln' },
+  { id: 'lachen', name: 'Lachen', info: 'Mimik für einen Satz', mimik: true },
+  { id: 'schreien', name: 'Schreien', info: 'Mimik für einen Satz', mimik: true },
+  { id: 'fluestern', name: 'Flüstern', info: 'Mimik für einen Satz', mimik: true },
+  { id: 'weinen', name: 'Weinen', info: 'Mimik für einen Satz', mimik: true }
+];
+// Computerstimme je Mimik etwas anders
+const STIMM_ANPASSUNG = {
+  lachen: { pitch: 1.1, rate: 1.05 }, schreien: { pitch: 1.15, rate: 1.1 },
+  fluestern: { pitch: 0.95, rate: 0.9, volume: 0.55 }, weinen: { pitch: 0.9, rate: 0.85 }
+};
+const NEUTRAL = { s: 1, x: 0, y: 0 };
+
+const zustand = {
+  format: 'post', textArt: 'rechts', bewegung: 'normal', stimmeArt: 'computer',
+  text: 'Servus, ich bin Wörni! Welche Tipps ich habe, verrate ich euch nach und nach. Jeden Donnerstag ein Stückchen mehr.',
+  mimiken: {}, figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
+  tempo: 1, hoehe: 0.9, stimmeName: '', aufnahmeName: ''
+};
+const bilder = {};          // platz → { img, w, h, url, datei }
+let hintergrund = '#C9C9C9'; // aus den Ecken von „Mund zu“
+let stimme = null;           // { buffer, analyse, datei }
+let wiedergabe = null;       // laufende Wiedergabe
+let ausrichten = null;       // Platz, der gerade ausgerichtet wird
+let letzteFigur = null;      // zuletzt gezeichnete Figur (für Ziehen)
+
+const leinwand = $('leinwand'), ctx = leinwand.getContext('2d');
+
+// ── Speicher (IndexedDB) ────────────────────
+const Speicher = (() => {
+  let dbV = null;
+  function db() {
+    if (!dbV) {
+      dbV = new Promise((ok, nein) => {
+        if (!window.indexedDB) return nein(new Error('Kein IndexedDB'));
+        const req = indexedDB.open('moment-woerni', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('daten');
+        req.onsuccess = () => ok(req.result);
+        req.onerror = () => nein(req.error);
+      });
+      dbV.catch(() => { dbV = null; });
+    }
+    return dbV;
+  }
+  async function tun(modus, arbeit) {
+    const d = await db();
+    return new Promise((ok, nein) => {
+      const t = d.transaction('daten', modus);
+      const req = arbeit(t.objectStore('daten'));
+      t.oncomplete = () => ok(req && req.result);
+      t.onerror = () => nein(t.error);
+    });
+  }
+  return {
+    holen: k => tun('readonly', s => s.get(k)),
+    setzen: (k, v) => tun('readwrite', s => s.put(v, k)),
+    weg: k => tun('readwrite', s => s.delete(k))
+  };
+})();
+
+function speicherFehler() { $('speicher-fehler').hidden = false; }
+let merkTimer = null;
+function merken() {
+  clearTimeout(merkTimer);
+  merkTimer = setTimeout(() => Speicher.setzen('stand', JSON.parse(JSON.stringify(zustand))).catch(speicherFehler), 400);
+}
+
+// ── Bilder ──────────────────────────────────
+async function bildLaden(platz, datei) {
+  const url = URL.createObjectURL(datei);
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); }
+  catch (_) { URL.revokeObjectURL(url); throw new Error('Bild unlesbar'); }
+  if (bilder[platz]) URL.revokeObjectURL(bilder[platz].url);
+  bilder[platz] = { img, w: img.naturalWidth, h: img.naturalHeight, url, datei };
+  if (platz === 'zu') hintergrund = eckenFarbe(img);
+}
+
+// Hintergrund = mittlere Farbe der oberen Ecken, damit Ränder nicht auffallen
+function eckenFarbe(img) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const k = c.getContext('2d');
+    k.drawImage(img, 0, 0, 32, 32);
+    const d = k.getImageData(0, 0, 32, 32).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const [x, y] of [[0, 0], [1, 1], [31, 0], [30, 1], [0, 16], [31, 16]]) {
+      const i = (y * 32 + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+    }
+    return `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`;
+  } catch (_) { return '#C9C9C9'; }
+}
+
+function plaetzeAnzeigen() {
+  const ziel = $('plaetze');
+  ziel.innerHTML = '';
+  for (const p of PLAETZE) {
+    const b = bilder[p.id];
+    const kasten = document.createElement('div');
+    kasten.className = 'teil';
+    kasten.innerHTML = `<div class="teil-kopf">
+        ${b ? `<img alt="">` : '<div class="leer"></div>'}
+        <div class="name">${p.name}<small>${p.info}</small></div>
+        <div class="knoepfe">
+          <label class="btn">${b ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
+          ${b && p.id !== 'zu' ? `<button class="btn" data-tun="ausrichten">${ausrichten === p.id ? 'Fertig' : 'Ausrichten'}</button>` : ''}
+          ${b ? '<button class="btn" data-tun="weg" aria-label="Entfernen">✕</button>' : ''}
+        </div></div>`;
+    if (b) kasten.querySelector('img').src = b.url;
+    if (ausrichten === p.id) {
+      const a = zustand.ausrichtung[p.id] || { ...NEUTRAL };
+      const regler = document.createElement('div');
+      regler.className = 'gruppe';
+      regler.innerHTML = `<label class="feld"><span class="reihe"><span class="feld-name">Größe</span><span class="wert">${Math.round(a.s * 100)} %</span></span>
+          <input type="range" min="0.3" max="5" step="0.01" value="${a.s}"></label>
+        <div class="knoepfe"><button class="btn" data-tun="zuruecksetzen">Zurücksetzen</button></div>`;
+      const r = regler.querySelector('input'), wert = regler.querySelector('.wert');
+      r.addEventListener('input', () => {
+        zustand.ausrichtung[p.id] = { ...(zustand.ausrichtung[p.id] || NEUTRAL), s: Number(r.value) };
+        wert.textContent = Math.round(r.value * 100) + ' %';
+        merken();
+      });
+      regler.querySelector('[data-tun="zuruecksetzen"]').addEventListener('click', () => {
+        zustand.ausrichtung[p.id] = { ...NEUTRAL };
+        merken(); plaetzeAnzeigen();
+      });
+      kasten.appendChild(regler);
+    }
+    kasten.querySelector('input[type=file]').addEventListener('change', async e => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try { await bildLaden(p.id, f); }
+      catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
+      Speicher.setzen('bild-' + p.id, f).catch(speicherFehler);
+      plaetzeAnzeigen(); saetzeAnzeigen();
+    });
+    kasten.querySelector('[data-tun="weg"]')?.addEventListener('click', () => {
+      URL.revokeObjectURL(bilder[p.id].url);
+      delete bilder[p.id];
+      if (ausrichten === p.id) ausrichten = null;
+      Speicher.weg('bild-' + p.id).catch(() => {});
+      plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
+    });
+    kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
+      ausrichten = ausrichten === p.id ? null : p.id;
+      if (ausrichten) { stoppen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
+      plaetzeAnzeigen(); ausrichtenHinweis();
+    });
+    ziel.appendChild(kasten);
+  }
+}
+
+function ausrichtenHinweis() {
+  const p = PLAETZE.find(x => x.id === ausrichten);
+  $('ausrichten-hinweis').hidden = !p;
+  if (p) $('ausrichten-hinweis').textContent = `„${p.name}“ liegt halb durchsichtig über „Mund zu“. Mit dem Finger verschieben, mit zwei Fingern oder dem Regler „Größe“ vergrößern, bis beide Gesichter genau übereinander liegen.`;
+}
+
+// ── Sätze & Mimik ───────────────────────────
+function saetze() {
+  const out = [];
+  for (const zeile of zustand.text.split(/\n+/)) {
+    for (const t of zeile.match(/[^.!?…]+(?:[.!?…]+["“”»«')]*)?/g) || []) {
+      const s = t.trim();
+      if (/[\p{L}\p{N}]/u.test(s)) out.push(s);
+    }
+  }
+  return out;
+}
+const mimikVon = s => (zustand.mimiken[s] && bilder[zustand.mimiken[s]]) ? zustand.mimiken[s] : 'normal';
+
+function saetzeAnzeigen() {
+  const ziel = $('saetze');
+  ziel.innerHTML = '';
+  const mimiken = PLAETZE.filter(p => p.mimik && bilder[p.id]);
+  if (!mimiken.length) return;
+  for (const s of saetze()) {
+    const zeile = document.createElement('div');
+    zeile.className = 'satz';
+    const text = document.createElement('span');
+    text.textContent = s;
+    const wahl = document.createElement('select');
+    wahl.className = 'eingabe';
+    wahl.setAttribute('aria-label', 'Mimik für diesen Satz');
+    for (const [wert, name] of [['normal', 'Normal'], ...mimiken.map(p => [p.id, p.name])]) {
+      const o = new Option(name, wert);
+      o.selected = mimikVon(s) === wert;
+      wahl.appendChild(o);
+    }
+    wahl.addEventListener('change', () => {
+      if (wahl.value === 'normal') delete zustand.mimiken[s]; else zustand.mimiken[s] = wahl.value;
+      merken();
+    });
+    zeile.append(text, wahl);
+    ziel.appendChild(zeile);
+  }
+}
+
+let textTimer = null;
+$('text').addEventListener('input', e => {
+  zustand.text = e.target.value;
+  merken();
+  clearTimeout(textTimer);
+  textTimer = setTimeout(saetzeAnzeigen, 300);
+});
+
+// ── Ton ─────────────────────────────────────
+let actx = null;
+function tonKontext() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!actx) actx = new AC();
+  actx.resume().catch(() => {});
+  return actx;
+}
+
+// Lautstärke-Hüllkurve: 100 Werte pro Sekunde, daraus Mundstellung 0/1/2
+function stimmeAnalysieren(buffer) {
+  const kanaele = [];
+  for (let k = 0; k < buffer.numberOfChannels; k++) kanaele.push(buffer.getChannelData(k));
+  const fen = Math.max(1, Math.round(buffer.sampleRate / 100));
+  const n = Math.ceil(buffer.length / fen);
+  const rms = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let summe = 0, anz = 0;
+    for (const d of kanaele) for (let j = i * fen; j < Math.min(d.length, (i + 1) * fen); j++) { summe += d[j] * d[j]; anz++; }
+    rms[i] = Math.sqrt(summe / Math.max(1, anz));
+  }
+  const sortiert = Array.from(rms).sort((a, b) => a - b);
+  const boden = sortiert[Math.floor(n * 0.1)] || 0;
+  const oben = Math.max(boden + 1e-4, sortiert[Math.floor(n * 0.95)] || 0);
+  const laut = new Float32Array(n), mund = new Uint8Array(n);
+  let g = 0;
+  for (let i = 0; i < n; i++) {
+    const v = Math.min(1.2, Math.max(0, (rms[i] - boden) / (oben - boden)));
+    g += (v - g) * (v > g ? 0.6 : 0.3);
+    laut[i] = g;
+  }
+  // Mundstellung mit Mindestdauer, damit nichts flackert
+  const roh = v => v < 0.15 ? 0 : v < 0.5 ? 1 : 2;
+  let jetzt = 0, kand = -1, kandStart = 0;
+  for (let i = 0; i < n; i++) {
+    const r = roh(laut[i]);
+    if (r === jetzt) { kand = -1; mund[i] = jetzt; continue; }
+    if (r !== kand) { kand = r; kandStart = i; }
+    if (i - kandStart >= 2) { jetzt = r; mund.fill(jetzt, kandStart, i + 1); kand = -1; }
+    else mund[i] = jetzt;
+  }
+  // Sprechbereich und Pausen (für die Satzwechsel)
+  let erste = 0, letzte = n - 1;
+  while (erste < n - 1 && laut[erste] < 0.15) erste++;
+  while (letzte > erste && laut[letzte] < 0.15) letzte--;
+  const luecken = [];
+  let von = -1;
+  for (let i = erste; i <= letzte; i++) {
+    if (laut[i] < 0.15) { if (von < 0) von = i; }
+    else if (von >= 0) { if (i - von >= 18) luecken.push({ von, bis: i }); von = -1; }
+  }
+  return { laut, mund, n, erste, letzte, luecken };
+}
+
+// Satzzeiten in Sekunden: an den längsten Pausen, sonst nach Textlänge
+function satzZeiten(analyse, liste) {
+  const A = analyse.erste / 100, B = (analyse.letzte + 1) / 100;
+  if (!liste.length) return [];
+  let grenzen;
+  if (analyse.luecken.length >= liste.length - 1) {
+    grenzen = analyse.luecken.slice().sort((a, b) => (b.bis - b.von) - (a.bis - a.von))
+      .slice(0, liste.length - 1).sort((a, b) => a.von - b.von).map(l => (l.von + l.bis) / 200);
+  } else {
+    const gesamt = liste.reduce((s, x) => s + x.length, 0);
+    let summe = 0;
+    grenzen = liste.slice(0, -1).map(x => { summe += x.length; return A + (B - A) * summe / gesamt; });
+  }
+  const punkte = [A, ...grenzen, B];
+  return liste.map((s, i) => ({ von: punkte[i], bis: punkte[i + 1] }));
+}
+
+async function stimmeUebernehmen(datei, name) {
+  const a = tonKontext();
+  if (!a) throw new Error('Kein Ton');
+  const daten = await datei.arrayBuffer();
+  const buffer = await new Promise((ok, nein) => a.decodeAudioData(daten, ok, nein));
+  stimme = { buffer, analyse: stimmeAnalysieren(buffer), datei };
+  zustand.aufnahmeName = name;
+  merken();
+  stimmeAnzeigen();
+}
+
+function stimmeAnzeigen() {
+  $('stimme-info').hidden = !stimme;
+  if (stimme) $('stimme-text').textContent = `🎙 ${zustand.aufnahmeName || 'Aufnahme'} · ${stimme.buffer.duration.toFixed(1)} Sek.`;
+  $('video-teil').hidden = zustand.stimmeArt !== 'aufnahme' || !stimme;
+}
+
+$('stimme-datei').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  stoppen();
+  try { await stimmeUebernehmen(f, 'Sprachaufnahme'); Speicher.setzen('stimme', f).catch(speicherFehler); }
+  catch (_) { alert('Diese Aufnahme kann der Browser leider nicht abspielen. Probier eine Datei als MP3 oder M4A.'); }
+});
+
+$('stimme-weg').addEventListener('click', () => {
+  stoppen();
+  stimme = null;
+  Speicher.weg('stimme').catch(() => {});
+  stimmeAnzeigen();
+});
+
+let mikro = null;
+$('aufnehmen').addEventListener('click', async () => {
+  if (mikro) { mikro.rec.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    alert('Dieser Browser kann leider nicht aufnehmen. Nimm dein Sprachmemo mit dem Handy auf und wähl es mit „Aufnahme auswählen“ aus.');
+    return;
+  }
+  if (stimme && !confirm('Die bisherige Aufnahme wird ersetzt. Weiter?')) return;
+  stoppen();
+  tonKontext();
+  let strom;
+  try { strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (_) { alert('Moment darf das Mikrofon nicht benutzen. Erlaube es in den Einstellungen des Browsers und versuch es nochmal.'); return; }
+  const typ = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(strom, typ ? { mimeType: typ } : undefined);
+  const stuecke = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) stuecke.push(e.data); };
+  const beginn = Date.now();
+  const uhr = setInterval(() => { $('aufnehmen').textContent = `■ Aufnahme beenden · ${Math.floor((Date.now() - beginn) / 1000)} s`; }, 250);
+  mikro = { rec };
+  $('aufnehmen').classList.add('aktiv');
+  $('aufnehmen').textContent = '■ Aufnahme beenden';
+  rec.onstop = async () => {
+    clearInterval(uhr);
+    strom.getTracks().forEach(t => t.stop());
+    mikro = null;
+    $('aufnehmen').classList.remove('aktiv');
+    $('aufnehmen').textContent = '🎙 Neu aufnehmen';
+    const blob = new Blob(stuecke, { type: rec.mimeType || typ || 'audio/webm' });
+    try { await stimmeUebernehmen(blob, 'Deine Aufnahme'); Speicher.setzen('stimme', blob).catch(speicherFehler); }
+    catch (_) { alert('Die Aufnahme konnte nicht gespeichert werden. Bitte nochmal versuchen.'); }
+  };
+  rec.start();
+});
+
+// ── Computerstimme ──────────────────────────
+const synth = window.speechSynthesis;
+let stimmen = [];
+function stimmenLaden() {
+  if (!synth) { $('keine-stimme').hidden = false; return; }
+  stimmen = synth.getVoices().filter(v => /^de/i.test(v.lang));
+  const auswahl = $('stimme-auswahl');
+  auswahl.innerHTML = '';
+  $('keine-stimme').hidden = stimmen.length > 0;
+  if (!stimmen.length) return;
+  const maennlich = /männ|male|markus|stefan|hans|michael|florian|jonas|conrad|klaus|yannick|viktor|reed|eddy|rocko|grandpa/i;
+  const wert = v => (v.name === zustand.stimmeName ? 100 : 0) + (/^de[-_]AT/i.test(v.lang) ? 4 : 0) + (maennlich.test(v.name) ? 3 : 0) + (v.localService ? 1 : 0);
+  const beste = stimmen.slice().sort((a, b) => wert(b) - wert(a))[0];
+  for (const v of stimmen) {
+    const o = new Option(`${v.name} (${v.lang})`, v.name);
+    o.selected = v === beste;
+    auswahl.appendChild(o);
+  }
+}
+stimmenLaden();
+synth?.addEventListener?.('voiceschanged', stimmenLaden);
+$('stimme-auswahl').addEventListener('change', e => { zustand.stimmeName = e.target.value; merken(); });
+
+// Mundplan aus dem Text: Vokale öffnen, m/b/p schließen, Pausen an Satzzeichen
+function sprechPlan(text, rate) {
+  const u = 0.065 / rate, ev = [], zeit = new Array(text.length + 1);
+  const klein = text.toLowerCase();
+  let t = 0;
+  for (let i = 0; i < klein.length; i++) {
+    const c = klein[i];
+    let m = 0, d = u * 0.3;
+    if ('aäoö'.includes(c)) { m = 2; d = u * 1.3; }
+    else if ('eiuüy'.includes(c)) { m = 1; d = u * 1.2; }
+    else if ('mbp'.includes(c)) { m = 0; d = u * 0.9; }
+    else if (/[a-zß0-9]/.test(c)) { m = 1; d = u * 0.7; }
+    else if (c === ' ') { m = 0; d = u * 0.4; }
+    else if (/[,;:–—-]/.test(c)) { m = 0; d = u * 4; }
+    else if (/[.!?…]/.test(c)) { m = 0; d = u * 5; }
+    zeit[i] = t;
+    ev.push({ t, m });
+    t += d;
+  }
+  zeit[klein.length] = t;
+  return { ev, zeit, dauer: t };
+}
+function planMund(plan, tt) {
+  if (!plan || tt < 0) return 0;
+  if (tt >= plan.dauer) return Math.floor(tt * 8) % 2; // Stimme langsamer als geschätzt: weiter bewegen
+  let lo = 0, hi = plan.ev.length - 1;
+  while (lo < hi) { const mi = (lo + hi + 1) >> 1; if (plan.ev[mi].t <= tt) lo = mi; else hi = mi - 1; }
+  return plan.ev[lo].m;
+}
+
+function computerAbspielen() {
+  if (!synth || !stimmen.length) { $('keine-stimme').hidden = false; return; }
+  const liste = saetze();
+  if (!liste.length) { alert('Schreib zuerst, was Wörni sagen soll.'); return; }
+  synth.cancel();
+  const v = stimmen.find(x => x.name === $('stimme-auswahl').value) || stimmen[0];
+  const w = { art: 'computer', liste, satz: 0, satzStart: 0, plan: null, spricht: false };
+  wiedergabe = w;
+  liste.forEach((s, i) => {
+    const u = new SpeechSynthesisUtterance(s);
+    const anp = STIMM_ANPASSUNG[mimikVon(s)] || {};
+    u.voice = v; u.lang = v.lang;
+    u.rate = Math.min(2, zustand.tempo * (anp.rate || 1));
+    u.pitch = Math.min(2, zustand.hoehe * (anp.pitch || 1));
+    u.volume = anp.volume ?? 1;
+    u.onstart = () => {
+      if (wiedergabe !== w) return;
+      Object.assign(w, { satz: i, plan: sprechPlan(s, u.rate), satzStart: performance.now() / 1000, spricht: true });
+    };
+    u.onboundary = e => {
+      if (wiedergabe !== w || w.satz !== i || !w.plan || (e.name && e.name !== 'word')) return;
+      const t = w.plan.zeit[e.charIndex];
+      if (t != null) w.satzStart = performance.now() / 1000 - t;
+    };
+    u.onend = u.onerror = () => {
+      if (wiedergabe !== w) return;
+      w.spricht = false;
+      if (i === liste.length - 1) setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600);
+    };
+    synth.speak(u);
+  });
+  playAnzeigen();
+}
+
+// ── Eigene Aufnahme abspielen ───────────────
+function aufnahmeAbspielen(ziel) {
+  const a = tonKontext();
+  const quelle = a.createBufferSource();
+  quelle.buffer = stimme.buffer;
+  quelle.connect(ziel || a.destination);
+  const vorlauf = ziel ? 0.5 : 0.1;
+  const w = { art: 'aufnahme', liste: saetze(), start: a.currentTime + vorlauf, quelle };
+  w.zeiten = satzZeiten(stimme.analyse, w.liste);
+  quelle.start(w.start);
+  if (!ziel) quelle.onended = () => setTimeout(() => { if (wiedergabe === w) stoppen(); }, 600);
+  wiedergabe = w;
+  playAnzeigen();
+  return w;
+}
+
+function stoppen() {
+  const w = wiedergabe;
+  wiedergabe = null;
+  if (w?.art === 'computer') synth?.cancel();
+  if (w?.art === 'aufnahme') { try { w.quelle.onended = null; w.quelle.stop(); } catch (_) {} }
+  playAnzeigen();
+}
+
+function playAnzeigen() {
+  $('play').textContent = wiedergabe ? '■' : '▶';
+  $('play').setAttribute('aria-label', wiedergabe ? 'Anhalten' : 'Abspielen');
+}
+
+$('play').addEventListener('click', () => {
+  if (wiedergabe) { stoppen(); return; }
+  if (!bilder.zu) { alert('Wähl zuerst das Bild „Mund zu“.'); return; }
+  ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
+  if (zustand.stimmeArt === 'aufnahme') {
+    if (!stimme) { alert('Nimm zuerst deine Stimme auf oder wähl eine Aufnahme.'); return; }
+    aufnahmeAbspielen();
+  } else computerAbspielen();
+});
+
+// ── Was gerade passiert ─────────────────────
+let lautGlatt = 0;
+function aktuell() {
+  const w = wiedergabe;
+  const ruhe = { mund: 0, laut: 0, satz: 0, mimik: 'normal', spricht: false };
+  if (!w) return ruhe;
+  if (w.art === 'computer') {
+    const tt = performance.now() / 1000 - w.satzStart;
+    const mund = w.spricht ? planMund(w.plan, tt) : 0;
+    lautGlatt += (mund / 2 - lautGlatt) * 0.25;
+    return { mund, laut: lautGlatt, satz: w.satz, mimik: mimikVon(w.liste[w.satz] || ''), spricht: w.spricht };
+  }
+  const tt = actx.currentTime - w.start;
+  const f = Math.floor(tt * 100), an = stimme.analyse;
+  const drin = f >= 0 && f < an.n;
+  let satz = 0;
+  w.zeiten.forEach((z, i) => { if (tt >= z.von - 0.15) satz = i; });
+  const z = w.zeiten[satz];
+  return {
+    mund: drin ? an.mund[f] : 0, laut: drin ? Math.min(1, an.laut[f]) : 0, satz,
+    mimik: z && tt >= z.von - 0.15 && tt <= z.bis + 0.3 ? mimikVon(w.liste[satz]) : 'normal', spricht: drin
+  };
+}
+
+// ── Zeichnen ────────────────────────────────
+function bildZeichnen(platz, f, alpha) {
+  const b = bilder[platz];
+  if (!b) return;
+  const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
+  const w = f.bw * a.s, h = w * b.h / b.w;
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(b.img, f.links + f.bw / 2 + a.x * f.bw - w / 2, f.oben + f.bh / 2 + a.y * f.bw - h / 2, w, h);
+  ctx.globalAlpha = 1;
+}
+
+function rundesRechteck(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function umbrechen(text, maxB) {
+  const zeilen = [];
+  let zeile = '';
+  for (const wort of text.split(/\s+/)) {
+    const test = zeile ? zeile + ' ' + wort : wort;
+    if (ctx.measureText(test).width > maxB && zeile) { zeilen.push(zeile); zeile = wort; }
+    else zeile = test;
+  }
+  if (zeile) zeilen.push(zeile);
+  return zeilen;
+}
+
+function textZeichnen(satz, W, H) {
+  if (zustand.textArt === 'ohne' || !satz) return;
+  let groesse = Math.round(W * 0.05);
+  ctx.font = `600 ${groesse}px ${SANS}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (zustand.textArt === 'untertitel') {
+    const zeilen = umbrechen(satz, W * 0.8);
+    const zh = groesse * 1.3, bh = zeilen.length * zh + groesse, bw = Math.max(...zeilen.map(z => ctx.measureText(z).width)) + groesse * 1.4;
+    const y = H * 0.93 - bh;
+    ctx.fillStyle = 'rgba(255,255,255,.94)';
+    rundesRechteck((W - bw) / 2, y, bw, bh, groesse * 0.5);
+    ctx.fill();
+    ctx.fillStyle = '#1C1B19';
+    zeilen.forEach((z, i) => ctx.fillText(z, W / 2, y + groesse / 2 + zh * (i + 0.5)));
+    return;
+  }
+  // Sprechblase wie im Comic: weiß, dicker dunkler Rand, Spitze zur Figur
+  let zeilen = umbrechen(satz, W * 0.38);
+  if (zeilen.length > 6) { groesse = Math.round(groesse * 0.8); ctx.font = `600 ${groesse}px ${SANS}`; zeilen = umbrechen(satz, W * 0.38); }
+  const zh = groesse * 1.3, innen = groesse * 0.9;
+  const bw = Math.max(...zeilen.map(z => ctx.measureText(z).width)) + innen * 2;
+  const bh = zeilen.length * zh + innen * 2;
+  const rechts = zustand.textArt === 'rechts';
+  const x = rechts ? W * 0.95 - bw : W * 0.05, y = H * 0.06;
+  const spitzeX = rechts ? x + bw * 0.25 : x + bw * 0.75;
+  const rand = Math.round(W * 0.006);
+  ctx.lineWidth = rand;
+  ctx.strokeStyle = '#1C1B19';
+  ctx.fillStyle = '#fff';
+  ctx.lineJoin = 'round';
+  rundesRechteck(x, y, bw, bh, groesse * 1.1);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(spitzeX - groesse * 0.6, y + bh - rand);
+  ctx.lineTo(spitzeX + (rechts ? -groesse * 0.4 : groesse * 0.4), y + bh + groesse * 1.1);
+  ctx.lineTo(spitzeX + groesse * 0.6, y + bh - rand);
+  ctx.fill(); ctx.stroke();
+  ctx.fillRect(spitzeX - groesse * 0.6 + rand, y + bh - rand * 2.5, groesse * 1.2 - rand * 2, rand * 2);
+  ctx.fillStyle = '#1C1B19';
+  zeilen.forEach((z, i) => ctx.fillText(z, x + bw / 2, y + innen + zh * (i + 0.5)));
+}
+
+// Blinzeln in unregelmäßigen Abständen
+const blinzelt = t => (t % 4.3) < 0.13 || ((t + 1.7) % 6.1) < 0.12;
+
+function zeichnen() {
+  const [W, H] = FORMATE[zustand.format];
+  const zeit = performance.now() / 1000;
+  ctx.fillStyle = hintergrund;
+  ctx.fillRect(0, 0, W, H);
+  const z = bilder.zu;
+  if (!z) {
+    ctx.fillStyle = '#5B5750';
+    ctx.font = `600 ${Math.round(W * 0.045)}px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Wähl unten das Bild „Mund zu“', W / 2, H / 2);
+    return;
+  }
+  const info = aktuell();
+  let platz = 'zu';
+  if (info.mimik !== 'normal') platz = info.mimik;
+  else if (info.mund === 2) platz = bilder.offen ? 'offen' : bilder.halb ? 'halb' : 'zu';
+  else if (info.mund === 1) platz = bilder.halb ? 'halb' : bilder.offen ? 'offen' : 'zu';
+  else if (bilder.blinzeln && blinzelt(zeit) && !ausrichten) platz = 'blinzeln';
+
+  const fit = Math.min(W / z.w, H / z.h) * zustand.figur.s;
+  const bw = z.w * fit, bh = z.h * fit;
+  const cx = W / 2 + zustand.figur.x * W, cy = H / 2 + zustand.figur.y * H;
+  const f = { bw, bh, links: cx - bw / 2, oben: cy - bh / 2 };
+  letzteFigur = f;
+
+  // Bewegung: Atmen, leichtes Wiegen, beim Sprechen Wippen
+  const k = ausrichten ? 0 : BEWEGUNG[zustand.bewegung];
+  const l = info.laut;
+  let rot = k * (0.006 * Math.sin(zeit * 0.9) + l * 0.012 * Math.sin(zeit * 3.1));
+  let sk = 1 + k * 0.006 * Math.sin(zeit * 1.7);
+  let dx = 0, dy = -k * l * 0.012 * bh;
+  if (info.mimik === 'lachen') dy -= k * Math.abs(Math.sin(zeit * 7)) * 0.008 * bh;
+  if (info.mimik === 'schreien') { dx += k * (Math.sin(zeit * 37) + Math.sin(zeit * 23)) * 0.002 * bw; sk *= 1.015; }
+  if (info.mimik === 'fluestern') rot += k * 0.015;
+  if (info.mimik === 'weinen') dy += k * Math.sin(zeit * 9) * 0.002 * bh;
+
+  const fussY = f.oben + bh;
+  ctx.save();
+  ctx.translate(cx + dx, fussY + dy);
+  ctx.rotate(rot);
+  ctx.scale(sk, sk);
+  ctx.translate(-cx, -fussY);
+  ctx.beginPath();
+  ctx.rect(f.links, f.oben, bw, bh);
+  ctx.clip();
+  bildZeichnen(platz, f, 1);
+  if (ausrichten) bildZeichnen(ausrichten, f, 0.55);
+  ctx.restore();
+
+  if (!ausrichten) {
+    const liste = wiedergabe ? wiedergabe.liste : saetze();
+    textZeichnen(liste[info.satz] || '', W, H);
+  }
+}
+
+function schleife() { zeichnen(); requestAnimationFrame(schleife); }
+
+function formatSetzen() {
+  const [W, H] = FORMATE[zustand.format];
+  leinwand.width = W; leinwand.height = H;
+  leinwand.style.aspectRatio = `${W} / ${H}`;
+  $('buehne').style.maxWidth = `calc(62vh * ${W} / ${H})`;
+}
+
+// ── Ziehen & Zoomen auf der Bühne ───────────
+const finger = new Map();
+let zugStart = null;
+leinwand.addEventListener('pointerdown', e => {
+  if (!bilder.zu) return;
+  leinwand.setPointerCapture(e.pointerId);
+  finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  zugStart = null;
+});
+leinwand.addEventListener('pointermove', e => {
+  if (!finger.has(e.pointerId) || !letzteFigur) return;
+  const alt = finger.get(e.pointerId);
+  const r = leinwand.getBoundingClientRect(), mass = leinwand.width / r.width;
+  const ziel = ausrichten ? (zustand.ausrichtung[ausrichten] ||= { ...NEUTRAL }) : null;
+  if (finger.size === 2 && ziel) {
+    const [a, b] = [...finger.values()];
+    const vorher = Math.hypot(a.x - b.x, a.y - b.y);
+    finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [c, d] = [...finger.values()];
+    const nachher = Math.hypot(c.x - d.x, c.y - d.y);
+    if (vorher > 10) ziel.s = Math.min(5, Math.max(0.3, ziel.s * nachher / vorher));
+  } else if (finger.size === 1) {
+    const ddx = (e.clientX - alt.x) * mass, ddy = (e.clientY - alt.y) * mass;
+    finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ziel) { ziel.x += ddx / letzteFigur.bw; ziel.y += ddy / letzteFigur.bw; }
+    else { zustand.figur.x += ddx / leinwand.width; zustand.figur.y += ddy / leinwand.height; }
+  }
+  zugStart = true;
+});
+const loslassen = e => {
+  finger.delete(e.pointerId);
+  if (zugStart && !finger.size) { merken(); if (ausrichten) plaetzeAnzeigen(); }
+};
+leinwand.addEventListener('pointerup', loslassen);
+leinwand.addEventListener('pointercancel', loslassen);
+
+// ── Großansicht (z. B. für eine Bildschirmaufnahme) ──
+$('gross').addEventListener('click', () => {
+  const gross = $('buehne').classList.toggle('gross');
+  $('gross').textContent = gross ? '✕' : '⛶';
+  $('gross').setAttribute('aria-label', gross ? 'Großansicht schließen' : 'Großansicht');
+  document.body.style.overflow = gross ? 'hidden' : '';
+});
+
+// ── Einstellungen ───────────────────────────
+function wahlAnzeigen() {
+  document.querySelectorAll('[data-wahl]').forEach(gruppe => {
+    gruppe.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(zustand[gruppe.dataset.wahl] === b.dataset.wert)));
+  });
+  $('computer-teil').hidden = zustand.stimmeArt !== 'computer';
+  $('aufnahme-teil').hidden = zustand.stimmeArt !== 'aufnahme';
+  $('tempo').value = zustand.tempo; $('tempo-wert').textContent = Math.round(zustand.tempo * 100) + ' %';
+  $('hoehe').value = zustand.hoehe; $('hoehe-wert').textContent = Math.round(zustand.hoehe * 100) + ' %';
+  $('figur-groesse').value = zustand.figur.s; $('figur-wert').textContent = Math.round(zustand.figur.s * 100) + ' %';
+  stimmeAnzeigen();
+}
+document.querySelectorAll('[data-wahl]').forEach(gruppe => {
+  gruppe.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (gruppe.dataset.wahl === 'stimmeArt') stoppen();
+    zustand[gruppe.dataset.wahl] = b.dataset.wert;
+    if (gruppe.dataset.wahl === 'format') formatSetzen();
+    merken(); wahlAnzeigen();
+  });
+});
+for (const [id, setzen] of [
+  ['tempo', v => { zustand.tempo = v; }], ['hoehe', v => { zustand.hoehe = v; }], ['figur-groesse', v => { zustand.figur.s = v; }]
+]) $(id).addEventListener('input', e => { setzen(Number(e.target.value)); merken(); wahlAnzeigen(); });
+
+// ── Video erstellen (nur mit eigener Aufnahme) ──
+const NACHLAUF = 0.8;
+let ergebnisUrl = null, ergebnisDatei = null;
+$('erstellen').addEventListener('click', async () => {
+  if (!stimme || !bilder.zu) { alert('Dafür brauchst du das Bild „Mund zu“ und eine Aufnahme.'); return; }
+  if (!window.MediaRecorder || !leinwand.captureStream) {
+    alert('Dieser Browser kann leider keine Videos erstellen. Bitte Safari (iPhone/iPad) oder Chrome (Android) in der neuesten Version verwenden.');
+    return;
+  }
+  stoppen();
+  ausrichten = null; plaetzeAnzeigen(); ausrichtenHinweis();
+  const a = tonKontext();
+  const ziel = a.createMediaStreamDestination();
+  const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const strom = leinwand.captureStream(30);
+  strom.addTrack(ziel.stream.getAudioTracks()[0]);
+  let rec;
+  try { rec = new MediaRecorder(strom, { mimeType: mime || undefined, videoBitsPerSecond: 8000000 }); }
+  catch (e) { alert('Das Video konnte nicht erstellt werden: ' + e.message); return; }
+  const stuecke = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) stuecke.push(e.data); };
+  let sperre = null;
+  try { sperre = await navigator.wakeLock?.request('screen'); } catch (_) {}
+  for (const id of ['erstellen', 'play']) $(id).disabled = true;
+  $('ergebnis').hidden = true;
+  $('fortschritt').hidden = false;
+  $('balken').style.width = '0';
+
+  const fertig = new Promise(ok => { rec.onstop = ok; });
+  rec.start(1000);
+  const w = aufnahmeAbspielen(ziel);
+  const dauer = stimme.buffer.duration + (w.start - a.currentTime) + NACHLAUF;
+  await new Promise(ok => {
+    const iv = setInterval(() => {
+      const t = a.currentTime - w.start;
+      $('balken').style.width = Math.min(100, Math.max(0, t / (dauer - 0.5) * 100)) + '%';
+      if (t >= stimme.buffer.duration + NACHLAUF || wiedergabe !== w) { clearInterval(iv); ok(); }
+    }, 100);
+  });
+  rec.stop();
+  await fertig;
+  stoppen();
+  strom.getVideoTracks().forEach(t => t.stop());
+  try { await sperre?.release(); } catch (_) {}
+  for (const id of ['erstellen', 'play']) $(id).disabled = false;
+  $('fortschritt').hidden = true;
+
+  const typ = (rec.mimeType || mime || 'video/mp4').split(';')[0];
+  const endung = typ.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(stuecke, { type: typ });
+  if (ergebnisUrl) URL.revokeObjectURL(ergebnisUrl);
+  ergebnisUrl = URL.createObjectURL(blob);
+  const stempel = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  ergebnisDatei = new File([blob], `moment-woerni-${stempel}.${endung}`, { type: typ });
+  $('fertig').src = ergebnisUrl;
+  $('format-hinweis').hidden = endung === 'mp4';
+  $('format-hinweis').textContent = 'Dieser Browser speichert nur als WebM. Instagram nimmt das nicht immer an – am besten Chrome aktualisieren und neu erstellen.';
+  $('ergebnis').hidden = false;
+  $('ergebnis').scrollIntoView({ behavior: 'smooth' });
+});
+
+function herunterladen(datei) {
+  const url = URL.createObjectURL(datei);
+  const a = document.createElement('a');
+  a.href = url; a.download = datei.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+async function teilen(datei) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [datei] })) { await navigator.share({ files: [datei] }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  herunterladen(datei);
+}
+$('teilen').addEventListener('click', () => { if (ergebnisDatei) teilen(ergebnisDatei); });
+$('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterladen(ergebnisDatei); });
+
+// ── Start: gemerkten Stand laden ────────────
+(async () => {
+  try {
+    const stand = await Speicher.holen('stand');
+    if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur } });
+    for (const p of PLAETZE) {
+      const f = await Speicher.holen('bild-' + p.id);
+      if (f) try { await bildLaden(p.id, f); } catch (_) {}
+    }
+    const st = await Speicher.holen('stimme');
+    if (st) try { await stimmeUebernehmen(st, zustand.aufnahmeName || 'Sprachaufnahme'); } catch (_) {}
+  } catch (_) { /* kein Speicher: einfach frisch starten */ }
+  $('text').value = zustand.text;
+  formatSetzen();
+  wahlAnzeigen();
+  stimmenLaden();
+  plaetzeAnzeigen();
+  saetzeAnzeigen();
+  requestAnimationFrame(schleife);
+})();
+</script>
+</body>
+</html>

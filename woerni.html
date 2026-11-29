@@ -324,7 +324,7 @@ async function bildLaden(platz, datei) {
   if (bilder[platz]) URL.revokeObjectURL(bilder[platz].url);
   if (zustand.teile.some(t => t.id === platz)) {
     const frei = freistellen(img);
-    if (frei) { bilder[platz] = { img: frei, w: frei.width, h: frei.height, url, datei, vorschau: kleineVorschau(frei) }; return; }
+    if (frei) { bilder[platz] = { img: frei, w: frei.width, h: frei.height, url, datei, vorschau: kleineVorschau(frei), masse: teilMasse(frei) }; return; }
   }
   bilder[platz] = { img, w: img.naturalWidth, h: img.naturalHeight, url, datei };
   if (platz === 'zu') { hintergrund = eckenFarbe(img); hintergrundBild = unscharf(img); }
@@ -627,6 +627,69 @@ function freistellen(img) {
   } catch (_) { return null; }
 }
 
+// Wo ist das Teil im Bild, wie dick ist es oben (Schulter/Hüfte)?
+function teilMasse(c) {
+  try {
+    const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+    let oben = H, unten = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y < oben) oben = y; unten = y; break; }
+    if (unten < 0) return null;
+    const zeile = oben + Math.round((unten - oben) * 0.12);
+    let l = W, r = -1;
+    for (let x = 0; x < W; x++) if (d[(zeile * W + x) * 4 + 3] > 128) { if (x < l) l = x; r = x; }
+    if (r < 0) return null;
+    const breite = r - l + 1;
+    return { dicke: breite / W, mitteX: (l + r) / 2 / W, gelenkY: Math.min(1, (oben + breite * 0.55) / H) };
+  } catch (_) { return null; }
+}
+
+// Ärmel (oder Hosenbein) aus dem Körperbild über das Teil legen, damit der
+// Arm unter dem Ärmel hervorkommt: nur helle, wenig bunte Stoff-Pixel und
+// ihre dunklen Umrisslinien rund ums Gelenk, mit weichem Rand
+function aermelZeichnen(b, f, gx, gy, w) {
+  const z = bilder.zu;
+  if (!z || !b.masse) return;
+  const mass = z.w / f.bw;
+  const px = (gx - f.links) * mass, py = (gy - f.oben) * mass;
+  const R = Math.max(8, b.masse.dicke * w * mass * 1.9);
+  const sprite = vorbereitet(['aermel', z.url, Math.round(px), Math.round(py), Math.round(R)].join('|'), () => {
+    const x0 = Math.max(0, Math.floor(px - R)), y0 = Math.max(0, Math.floor(py - R));
+    const x1 = Math.min(z.w, Math.ceil(px + R)), y1 = Math.min(z.h, Math.ceil(py + R));
+    const cw = x1 - x0, ch = y1 - y0;
+    if (cw < 2 || ch < 2) return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      const k = c.getContext('2d');
+      k.drawImage(z.img, x0, y0, cw, ch, 0, 0, cw, ch);
+      const daten = k.getImageData(0, 0, cw, ch), d = daten.data;
+      const stoff = new Uint8Array(cw * ch);
+      for (let i = 0; i < cw * ch; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], bl = d[i * 4 + 2];
+        if ((r + g + bl) / 3 > 185 && Math.max(r, g, bl) - Math.min(r, g, bl) < 50) stoff[i] = 1;
+      }
+      const behalten = stoff.slice();
+      const N = 4;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const i = y * cw + x;
+        if (stoff[i] || (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3 > 110) continue;
+        suche: for (let dy = -N; dy <= N; dy++) for (let dx = -N; dx <= N; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < cw && yy < ch && stoff[yy * cw + xx]) { behalten[i] = 1; break suche; }
+        }
+      }
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const i = y * cw + x, abst = Math.hypot(x + x0 - px, y + y0 - py) / R;
+        d[i * 4 + 3] = behalten[i] ? (abst < 0.85 ? 255 : abst < 1 ? Math.round(255 * (1 - abst) / 0.15) : 0) : 0;
+      }
+      k.putImageData(daten, 0, 0);
+      return { c, x0, y0 };
+    } catch (_) { return null; }
+  });
+  if (!sprite) return;
+  ctx.drawImage(sprite.c, f.links + sprite.x0 / mass, f.oben + sprite.y0 / mass, sprite.c.width / mass, sprite.c.height / mass);
+}
+
 function kleineVorschau(c) {
   try {
     const v = document.createElement('canvas'), mass = 120 / Math.max(c.width, c.height);
@@ -677,6 +740,7 @@ function teilKasten(t) {
       <label class="feld"><span class="reihe"><span class="feld-name">Größe</span><span class="wert">${Math.round(t.lage.s * 100)} %</span></span>
         <input type="range" min="0.05" max="2" step="0.01" value="${t.lage.s}"></label>
       <label class="reihe"><input type="checkbox" data-feld="vorne" ${t.vorne ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Vor dem Körper (sonst dahinter)</label>
+      <label class="reihe"><input type="checkbox" data-feld="aermel" ${t.aermel !== false ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Ärmel bzw. Hose bleibt vor dem Teil</label>
       <label class="reihe"><input type="checkbox" data-feld="umkehren" ${t.umkehren ? 'checked' : ''} style="accent-color:var(--gold);width:16px;height:16px;"> Andersherum drehen</label>
       <div class="feld"><span class="feld-name">Probe</span><div class="knoepfe">${bewegungen.map(([w, n]) => `<button class="btn" data-probe="${w}">${n}</button>`).join('')}</div></div>`;
     feld.querySelectorAll('[data-teil-modus] button').forEach(knopf => knopf.addEventListener('click', () => {
@@ -699,6 +763,8 @@ function teilKasten(t) {
     try { await bildLaden(t.id, f); }
     catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein PNG oder JPG.'); return; }
     Speicher.setzen(bildSchluessel(t.id), f).catch(speicherFehler);
+    const m = bilder[t.id]?.masse;
+    if (m) { t.gelenk = { x: m.mitteX, y: m.gelenkY }; merken(); }
     if (!puppeBearbeiten) { puppeBearbeiten = { id: t.id, was: 'lage' }; stoppen(); $('buehne').scrollIntoView({ behavior: 'smooth' }); }
     plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
   });
@@ -759,8 +825,8 @@ function teilWinkel(t, nr, info, zeit, ruhig) {
     if (id === t.id || (id === 'beine' && t.art === 'bein')) art = a;
   }
   let ziel;
-  if (art === 'winken') ziel = richtung * (2.4 + 0.35 * Math.sin(zeit * 9));
-  else if (art === 'heben') ziel = richtung * (2.7 + 0.05 * Math.sin(zeit * 2));
+  if (art === 'winken') ziel = richtung * (2.6 + 0.3 * Math.sin(zeit * 8));
+  else if (art === 'heben') ziel = richtung * (2.85 + 0.05 * Math.sin(zeit * 2));
   else if (art === 'zeigen') ziel = richtung * (1.5 + 0.04 * Math.sin(zeit * 2));
   else if (art === 'gehen') ziel = 0.35 * Math.sin(zeit * 5 + phase);
   else if (art === 'kicken') ziel = richtung * 0.9 * Math.max(0, Math.sin(zeit * 4));
@@ -773,6 +839,12 @@ function teilWinkel(t, nr, info, zeit, ruhig) {
 }
 
 function teileZeichnen(f, vorne, info, zeit, ruhig) {
+  // nur unten begrenzen (ein hängender Arm ragt sonst unter Wörnis Bild heraus),
+  // nach oben und zur Seite darf ein gehobener Arm aus dem Bild ragen
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(f.links - 2 * f.bw, f.oben - 2 * f.bh, 5 * f.bw, 3 * f.bh);
+  ctx.clip();
   zustand.teile.forEach((t, nr) => {
     const b = bilder[t.id];
     if (!b || !!t.vorne !== vorne) return;
@@ -800,7 +872,9 @@ function teileZeichnen(f, vorne, info, zeit, ruhig) {
       ctx.stroke();
     }
     ctx.restore();
+    if (vorne && t.aermel !== false) aermelZeichnen(b, f, gx, gy, w);
   });
+  ctx.restore();
 }
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────

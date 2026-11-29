@@ -138,6 +138,8 @@ details[open] summary{margin-bottom:8px;}
 
     <div id="computer-teil" class="gruppe">
       <div class="feld"><span class="feld-name">Stimme</span><select class="eingabe" id="stimme-auswahl"></select></div>
+      <div class="knoepfe"><button class="btn" id="stimme-testen">🔊 Stimme anhören</button></div>
+      <p class="klein">Die Stimmen kommen vom Handy, ob Mann oder Frau steht leider nicht dabei. Hör sie mit „Stimme anhören“ durch und nimm eine Männerstimme. Fehlt eine: Android unter Einstellungen → „Text-in-Sprache“ → Google → Deutsch eine andere Stimme laden, iPhone unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch (z. B. „Markus“ oder „Yannick“).</p>
       <label class="feld"><span class="reihe"><span class="feld-name">Tempo</span><span class="wert" id="tempo-wert"></span></span>
         <input type="range" id="tempo" min="0.6" max="1.4" step="0.05"></label>
       <label class="feld"><span class="reihe"><span class="feld-name">Tonhöhe</span><span class="wert" id="hoehe-wert"></span></span>
@@ -174,7 +176,8 @@ details[open] summary{margin-bottom:8px;}
       <div class="knoepfe"><button class="btn" id="blase-auto">Automatisch platzieren</button></div>
     </div>
     <div class="feld"><span class="feld-name">Bewegung</span>
-      <div class="chips" data-wahl="bewegung"><button data-wert="ruhig" aria-pressed="false">Ruhig</button><button data-wert="normal" aria-pressed="true">Normal</button><button data-wert="lebhaft" aria-pressed="false">Lebhaft</button></div></div>
+      <div class="chips" data-wahl="bewegung"><button data-wert="aus" aria-pressed="true">Aus</button><button data-wert="ruhig" aria-pressed="false">Ruhig</button><button data-wert="normal" aria-pressed="false">Normal</button><button data-wert="lebhaft" aria-pressed="false">Lebhaft</button></div>
+      <p class="klein">„Aus“: Wörni steht still, nur Mund und Augen bewegen sich. Hüpfen, Nicken usw. pro Satz gehen trotzdem.</p></div>
     <label class="feld"><span class="reihe"><span class="feld-name">Größe von Wörni</span><span class="wert" id="figur-wert"></span></span>
       <input type="range" id="figur-groesse" min="0.5" max="1.6" step="0.01"></label>
     <p class="klein">Wörni verschieben: im Bild oben mit dem Finger ziehen. Ziehst du an der Sprechblase, verschiebst du nur die Blase.</p>
@@ -218,7 +221,7 @@ const $ = id => document.getElementById(id);
 const SANS = "Inter, system-ui, sans-serif";
 const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 const FORMATE = { post: [1080, 1350], reel: [1080, 1920], quadrat: [1080, 1080] };
-const BEWEGUNG = { ruhig: 0.5, normal: 1, lebhaft: 1.8 };
+const BEWEGUNG = { aus: 0, ruhig: 0.5, normal: 1, lebhaft: 1.8 };
 const PLAETZE = [
   { id: 'zu', name: 'Mund zu', info: 'Pflicht · Grundbild, auch beim Zuhören' },
   { id: 'halb', name: 'Mund halb offen', info: 'Für leise Silben' },
@@ -241,7 +244,7 @@ const AKTIONEN = { normal: 'Normal', huepfen: 'Hüpfen', nicken: 'Nicken', schue
 const MAX_GESTEN = 8;
 
 const zustand = {
-  format: 'post', textArt: 'blase', bewegung: 'normal', stimmeArt: 'computer',
+  format: 'post', textArt: 'blase', bewegung: 'aus', stimmeArt: 'computer', fassung: 3,
   text: 'Servus, ich bin Wörni! Welche Tipps ich habe, verrate ich euch nach und nach. Jeden Donnerstag ein Stückchen mehr.',
   mimiken: {}, gestenJeSatz: {}, aktionen: {},
   gesten: [], naechsteGeste: 1,
@@ -408,6 +411,7 @@ function platzKasten(p) {
     try { await bildLaden(p.id, f); }
     catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
     Speicher.setzen(bildSchluessel(p.id), f).catch(speicherFehler);
+    if (['zu', 'halb', 'offen'].includes(p.id)) mundAutomatisch() && wahlAnzeigen();
     plaetzeAnzeigen(); saetzeAnzeigen();
   });
   kasten.querySelector('[data-tun="weg"]')?.addEventListener('click', () => {
@@ -796,6 +800,14 @@ function stimmenLaden() {
 stimmenLaden();
 synth?.addEventListener?.('voiceschanged', stimmenLaden);
 $('stimme-auswahl').addEventListener('change', e => { zustand.stimmeName = e.target.value; merken(); });
+$('stimme-testen').addEventListener('click', () => {
+  if (!synth || !stimmen.length) { $('keine-stimme').hidden = false; return; }
+  synth.cancel();
+  const v = stimmen.find(x => x.name === $('stimme-auswahl').value) || stimmen[0];
+  const u = new SpeechSynthesisUtterance('Servus, ich bin Wörni.');
+  u.voice = v; u.lang = v.lang; u.rate = zustand.tempo; u.pitch = zustand.hoehe;
+  synth.speak(u);
+});
 
 // Mundplan aus dem Text: Vokale öffnen, m/b/p schließen, Pausen an Satzzeichen
 function sprechPlan(text, rate) {
@@ -993,9 +1005,9 @@ function mundOrt(f) {
 }
 
 // Mund aus „zu/halb/offen“ weich über das aktuelle Bild legen
-function mundEinblenden(platz, f) {
+function mundEinblenden(platz, f, alpha = 1) {
   const b = bilder[platz], z = bilder.zu;
-  if (!b || !z) return;
+  if (!b || !z || alpha <= 0.01) return;
   const a = platz === 'zu' ? NEUTRAL : (zustand.ausrichtung[platz] || NEUTRAL);
   const m = zustand.mund;
   const sprite = vorbereitet(['mund', platz, b.url, a.s, a.x, a.y, m.x, m.y, m.w, m.h].join('|'), () => {
@@ -1020,7 +1032,54 @@ function mundEinblenden(platz, f) {
     return c;
   });
   const o = mundOrt(f);
+  ctx.globalAlpha = Math.min(1, alpha);
   ctx.drawImage(sprite, o.x - o.rx, o.y - o.ry, o.rx * 2, o.ry * 2);
+  ctx.globalAlpha = 1;
+}
+
+// Wie weit der Mund gerade offen ist (0 … 2), weich nachgeführt, damit die
+// Bilder ineinander übergehen statt zu springen
+let mundGlatt = 0;
+function mundAnteile(ziel) {
+  mundGlatt += (ziel - mundGlatt) * 0.45;
+  if (Math.abs(ziel - mundGlatt) < 0.02) mundGlatt = ziel;
+  const m = mundGlatt;
+  const halb = bilder.halb ? 'halb' : bilder.offen ? 'offen' : null;
+  const offen = bilder.offen ? 'offen' : halb;
+  // [Bild, Deckkraft] in Zeichen-Reihenfolge
+  return [[halb, Math.min(1, m)], [offen, Math.max(0, m - 1)]].filter(([p, a]) => p && a > 0.01);
+}
+
+// Mund automatisch finden: wo unterscheiden sich „Mund zu“ und „halb offen“?
+function mundAutomatisch() {
+  const z = bilder.zu, h = bilder.halb || bilder.offen;
+  if (!z || !h || zustand.mundGesetzt) return false;
+  if (Math.abs(z.w / z.h - h.w / h.h) > 0.01) return false;
+  const a = zustand.ausrichtung[bilder.halb ? 'halb' : 'offen'];
+  if (a && (a.s !== 1 || a.x || a.y)) return false;
+  try {
+    const W = 300, H = Math.round(300 * z.h / z.w);
+    const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
+    const dz = lesen(z.img), dh = lesen(h.img);
+    let l = W, r = -1, o = H, u = -1, n = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (Math.abs(dz[i] - dh[i]) + Math.abs(dz[i + 1] - dh[i + 1]) + Math.abs(dz[i + 2] - dh[i + 2]) > 90) {
+        n++; if (x < l) l = x; if (x > r) r = x; if (y < o) o = y; if (y > u) u = y;
+      }
+    }
+    // kein Unterschied oder zu viel (Bilder passen nicht übereinander): nichts setzen
+    if (r < 0 || n < 20 || (r - l) > W * 0.4 || (u - o) > H * 0.4) return false;
+    const breite = (r - l + 1) / W, hoehe = (u - o + 1) / H;
+    zustand.mund = {
+      x: (l + r + 1) / 2 / W, y: (o + u + 1) / 2 / H + hoehe * 0.15,
+      w: Math.min(0.6, breite * 1.5), h: Math.min(0.4, hoehe * 2)
+    };
+    zustand.mundGesetzt = true;
+    zustand.nurMund = true;
+    merken();
+    return true;
+  } catch (_) { return false; }
 }
 
 function rundesRechteck(x, y, w, h, r, k = ctx) {
@@ -1181,16 +1240,13 @@ function zeichnen() {
     return;
   }
   const info = aktuell();
-  const mundBild = info.mund === 2 ? (bilder.offen ? 'offen' : bilder.halb ? 'halb' : 'zu')
-    : info.mund === 1 ? (bilder.halb ? 'halb' : bilder.offen ? 'offen' : 'zu') : 'zu';
-  let platz = mundBild, mitMund = false;
-  if (info.mimik !== 'normal') platz = info.mimik;
-  else if (info.geste) { platz = info.geste; mitMund = zustand.mundGesetzt; }
-  else if (zustand.nurMund && zustand.mundGesetzt) {
-    platz = info.mund === 0 && bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus ? 'blinzeln' : 'zu';
-    mitMund = info.mund > 0;
-  }
-  else if (info.mund === 0 && bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus) platz = 'blinzeln';
+  // Grundbild steht still (zu oder blinzeln), der Mund wird darübergeblendet
+  const anteile = mundAnteile(ausrichten || mundModus ? 0 : info.mund);
+  const darfBlinzeln = bilder.blinzeln && blinzelt(zeit) && !ausrichten && !mundModus && mundGlatt < 0.3;
+  let platz = darfBlinzeln ? 'blinzeln' : 'zu', art = 'ganz';
+  if (info.mimik !== 'normal') { platz = info.mimik; art = 'keiner'; }
+  else if (info.geste) { platz = info.geste; art = zustand.mundGesetzt ? 'mund' : 'keiner'; }
+  else if (zustand.nurMund && zustand.mundGesetzt) art = 'mund';
 
   const fit = Math.min(W / z.w, H / z.h) * zustand.figur.s;
   const bw = z.w * fit, bh = z.h * fit;
@@ -1208,8 +1264,8 @@ function zeichnen() {
   if (info.mimik === 'schreien') { dx += k * (Math.sin(zeit * 37) + Math.sin(zeit * 23)) * 0.002 * bw; sk *= 1.015; }
   if (info.mimik === 'fluestern') rot += k * 0.015;
   if (info.mimik === 'weinen') dy += k * Math.sin(zeit * 9) * 0.002 * bh;
-  // Körper-Bewegung des Satzes (auch bei „Ruhig“ gut sichtbar)
-  const ka = Math.max(k, 0.7) * (k ? 1 : 0);
+  // Körper-Bewegung des Satzes (auch bei „Aus“ und „Ruhig“ gut sichtbar)
+  const ka = ausrichten || mundModus ? 0 : Math.max(k, 0.8);
   if (info.aktion === 'huepfen') dy -= ka * Math.abs(Math.sin(zeit * 6)) * 0.05 * bh;
   if (info.aktion === 'nicken') { dy += ka * Math.sin(zeit * 7) * 0.012 * bh; rot += ka * Math.sin(zeit * 7) * 0.006; }
   if (info.aktion === 'schuetteln') rot += ka * Math.sin(zeit * 10) * 0.02;
@@ -1225,7 +1281,12 @@ function zeichnen() {
   ctx.rect(f.links, f.oben, bw, bh);
   ctx.clip();
   bildZeichnen(platz, f, 1);
-  if (mitMund) mundEinblenden(mundBild, f);
+  if (art === 'mund') {
+    if (platz !== 'zu' && platz !== 'blinzeln') mundEinblenden('zu', f, 1);
+    for (const [p, a] of anteile) mundEinblenden(p, f, a);
+  } else if (art === 'ganz') {
+    for (const [p, a] of anteile) bildZeichnen(p, f, a);
+  }
   if (ausrichten) bildZeichnen(ausrichten, f, 0.55);
   ctx.restore();
 
@@ -1455,6 +1516,7 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
     if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur }, mund: { ...zustand.mund, ...stand.mund } });
     if (zustand.textArt === 'rechts' || zustand.textArt === 'links') zustand.textArt = 'blase'; // ältere Version
     if (zustand.hoehe === 0.9) zustand.hoehe = 1; // alter Standard, klang zittrig
+    if (!(zustand.fassung >= 3)) { zustand.bewegung = 'aus'; zustand.fassung = 3; } // Wackeln war zu viel
     if (!zustand.sets.some(x => x.id === zustand.aktivesSet)) zustand.aktivesSet = zustand.sets[0].id;
     const setStand = await Speicher.holen('setstand-' + zustand.aktivesSet);
     if (setStand) Object.assign(zustand, setLeer(), setStand);
@@ -1466,6 +1528,7 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
     if (st) try { await stimmeUebernehmen(st, zustand.aufnahmeName || 'Sprachaufnahme'); } catch (_) {}
   } catch (_) { /* kein Speicher: einfach frisch starten */ }
   $('text').value = zustand.text;
+  mundAutomatisch();
   setsAnzeigen();
   formatSetzen();
   wahlAnzeigen();

@@ -1128,37 +1128,45 @@ $('stimme-testen').addEventListener('click', () => {
 });
 
 // Mundplan aus dem Text: Vokale öffnen, m/b/p schließen, Pausen an Satzzeichen
+// Mundplan aus dem Text, Silbe für Silbe: Mund geht auf (bei a/o/ä/ö weiter,
+// sonst etwas weniger) und zwischen den Silben wieder zu, an Wortgrenzen und
+// Satzzeichen bleibt er zu. Werte 0 (zu) … 2 (ganz offen), die Leinwand
+// blendet weich dazwischen. zeit[i] = Startzeit von Zeichen i, damit die
+// Wort-Ereignisse der Stimme den Plan nachjustieren können.
 function sprechPlan(text, rate) {
-  const u = 0.065 / rate, ev = [], zeit = new Array(text.length + 1);
-  const klein = text.toLowerCase();
+  const silbe = 0.2 / rate, ev = [], zeit = new Array(text.length + 1);
   let t = 0;
-  for (let i = 0; i < klein.length; i++) {
-    const c = klein[i];
-    let m = 0, d = u * 0.3;
-    if ('aäoö'.includes(c)) { m = 2; d = u * 1.3; }
-    else if ('eiuüy'.includes(c)) { m = 1; d = u * 1.2; }
-    else if ('mbp'.includes(c)) { m = 0; d = u * 0.9; }
-    else if (/[a-zß0-9]/.test(c)) { m = 1; d = u * 0.7; }
-    else if (c === ' ') { m = 0; d = u * 0.4; }
-    else if (/[,;:–—-]/.test(c)) { m = 0; d = u * 4; }
-    else if (/[.!?…]/.test(c)) { m = 0; d = u * 5; }
-    zeit[i] = t;
-    ev.push({ t, m });
-    t += d;
+  const teile = text.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || [];
+  let pos = 0;
+  for (const teil of teile) {
+    if (/[\p{L}\p{N}]/u.test(teil)) {
+      const klein = teil.toLowerCase();
+      // Ziffern grob als zwei Silben je Ziffer, sonst Vokalgruppen zählen
+      const gruppen = /\d/.test(klein) ? Array.from({ length: klein.length * 2 }, () => 'a') : (klein.match(/[aeiouäöüy]+/g) || ['e']);
+      const dauer = gruppen.length * silbe;
+      for (let i = 0; i < teil.length; i++) zeit[pos + i] = t + dauer * i / teil.length;
+      for (const g of gruppen) {
+        const weit = /[aäoö]/.test(g) || g === 'au' || g === 'ei';
+        ev.push({ t, m: weit ? 2 : 1.5 });
+        ev.push({ t: t + silbe * 0.6, m: 0.15 });
+        t += silbe;
+      }
+    } else {
+      for (let i = 0; i < teil.length; i++) zeit[pos + i] = t;
+      const pause = /[.!?…]/.test(teil) ? 0.45 : /[,;:–—]/.test(teil) ? 0.25 : 0.05;
+      ev.push({ t, m: 0 });
+      t += pause / rate;
+    }
+    pos += teil.length;
   }
-  zeit[klein.length] = t;
-  // Wechsel, die kürzer als 80 ms wären, weglassen (sonst flackert der Mund)
-  const ruhig = [];
-  for (const e of ev) {
-    const letzt = ruhig[ruhig.length - 1];
-    if (letzt && (e.m === letzt.m || e.t - letzt.t < 0.08)) continue;
-    ruhig.push(e);
-  }
-  return { ev: ruhig, zeit, dauer: t };
+  zeit[text.length] = t;
+  ev.push({ t, m: 0 });
+  return { ev, zeit, dauer: t };
 }
 function planMund(plan, tt) {
   if (!plan || tt < 0) return 0;
-  if (tt >= plan.dauer) return Math.floor(tt * 8) % 2; // Stimme langsamer als geschätzt: weiter bewegen
+  // Stimme langsamer als geschätzt: im Silbentakt weiter bewegen
+  if (tt >= plan.dauer) return 0.8 + 0.8 * Math.sin(tt * Math.PI * 2 * 4.5);
   let lo = 0, hi = plan.ev.length - 1;
   while (lo < hi) { const mi = (lo + hi + 1) >> 1; if (plan.ev[mi].t <= tt) lo = mi; else hi = mi - 1; }
   return plan.ev[lo].m;
@@ -1359,13 +1367,39 @@ function mundEinblenden(platz, f, alpha = 1) {
 // Bilder ineinander übergehen statt zu springen
 let mundGlatt = 0;
 function mundAnteile(ziel) {
-  mundGlatt += (ziel - mundGlatt) * 0.45;
+  mundGlatt += (ziel - mundGlatt) * 0.6;
   if (Math.abs(ziel - mundGlatt) < 0.02) mundGlatt = ziel;
   const m = mundGlatt;
-  const halb = bilder.halb ? 'halb' : bilder.offen ? 'offen' : null;
-  const offen = bilder.offen ? 'offen' : halb;
+  const offenOk = bilder.offen && offenPasst();
+  const halb = bilder.halb ? 'halb' : offenOk ? 'offen' : null;
+  const offen = offenOk ? 'offen' : halb;
   // [Bild, Deckkraft] in Zeichen-Reihenfolge
   return [[halb, Math.min(1, m)], [offen, Math.max(0, m - 1)]].filter(([p, a]) => p && a > 0.01);
+}
+
+// Passt „Mund offen“ über „Mund zu“? Ist es anders geschnitten und nicht
+// ausgerichtet, würde beim Einblenden ein falscher Bildteil erscheinen; dann
+// lieber nur „halb offen“ nehmen.
+let offenCache = { schluessel: '', ok: true };
+function offenPasst() {
+  const z = bilder.zu, o = bilder.offen, a = zustand.ausrichtung.offen;
+  if (!z || !o) return false;
+  if (a && (a.s !== 1 || a.x || a.y)) return true; // von Hand ausgerichtet
+  const schluessel = z.url + '|' + o.url;
+  if (offenCache.schluessel === schluessel) return offenCache.ok;
+  let ok = Math.abs(z.w / z.h - o.w / o.h) < 0.01;
+  if (ok) {
+    try {
+      const W = 120, H = Math.round(120 * z.h / z.w);
+      const lesen = img => { const c = document.createElement('canvas'); c.width = W; c.height = H; const k = c.getContext('2d'); k.drawImage(img, 0, 0, W, H); return k.getImageData(0, 0, W, H).data; };
+      const dz = lesen(z.img), d2 = lesen(o.img);
+      let anders = 0;
+      for (let i = 0; i < W * H; i++) if (Math.abs(dz[i * 4] - d2[i * 4]) + Math.abs(dz[i * 4 + 1] - d2[i * 4 + 1]) + Math.abs(dz[i * 4 + 2] - d2[i * 4 + 2]) > 90) anders++;
+      ok = anders / (W * H) < 0.04; // nur Mund/Gesicht anders, nicht das ganze Bild
+    } catch (_) { ok = true; }
+  }
+  offenCache = { schluessel, ok };
+  return ok;
 }
 
 // Mund automatisch finden: wo unterscheiden sich „Mund zu“ und „halb offen“?

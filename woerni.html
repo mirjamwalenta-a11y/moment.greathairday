@@ -94,6 +94,13 @@ details[open] summary{margin-bottom:8px;}
 
   <section class="card">
     <div class="label">1 · Wörnis Bilder</div>
+    <div class="feld"><span class="feld-name">Wörni-Set</span><select class="eingabe" id="set-wahl" aria-label="Wörni-Set"></select></div>
+    <div class="knoepfe">
+      <button class="btn" id="set-neu">＋ Neues Set</button>
+      <button class="btn" id="set-name">Umbenennen</button>
+      <button class="btn" id="set-weg">Löschen</button>
+    </div>
+    <p class="klein">Jedes Set merkt sich seine eigenen Bilder, Gesten und Einstellungen, z. B. „Wörni mit Tablet“ und „Wörni im Salon“. Einmal einrichten, danach nur noch auswählen.</p>
     <p class="klein">Am besten sind die Bilder gleich groß und Wörni steht überall gleich da, nur der Mund (oder die Mimik) ist anders. Dann sieht es aus, als würde er wirklich sprechen.</p>
     <p class="klein">Mimik-Bogen mit mehreren Gesichtern? Wähl einfach den ganzen Bogen, tippe auf „Ausrichten“ und schieb das richtige Gesicht mit dem Finger ins Bild. Was über den Rand von „Mund zu“ hinausgeht, wird abgeschnitten.</p>
     <div id="plaetze" class="gruppe"></div>
@@ -238,6 +245,7 @@ const zustand = {
   text: 'Servus, ich bin Wörni! Welche Tipps ich habe, verrate ich euch nach und nach. Jeden Donnerstag ein Stückchen mehr.',
   mimiken: {}, gestenJeSatz: {}, aktionen: {},
   gesten: [], naechsteGeste: 1,
+  sets: [{ id: 'standard', name: 'Wörni' }], aktivesSet: 'standard',
   figur: { s: 1, x: 0, y: 0 }, ausrichtung: {},
   mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },   // Anteil von „Mund zu“
   blasen: {}, blasenGroesse: 1,                 // Blasen-Mitte je Format (Anteil), leer = automatisch
@@ -290,7 +298,10 @@ function speicherFehler() { $('speicher-fehler').hidden = false; }
 let merkTimer = null;
 function merken() {
   clearTimeout(merkTimer);
-  merkTimer = setTimeout(() => Speicher.setzen('stand', JSON.parse(JSON.stringify(zustand))).catch(speicherFehler), 400);
+  merkTimer = setTimeout(() => {
+    Speicher.setzen('stand', JSON.parse(JSON.stringify(zustand))).catch(speicherFehler);
+    Speicher.setzen('setstand-' + zustand.aktivesSet, setFelder()).catch(speicherFehler);
+  }, 400);
 }
 
 // ── Bilder ──────────────────────────────────
@@ -396,7 +407,7 @@ function platzKasten(p) {
     if (!f) return;
     try { await bildLaden(p.id, f); }
     catch (_) { alert('Dieses Bild kann der Browser leider nicht öffnen. Probier ein JPG oder PNG.'); return; }
-    Speicher.setzen('bild-' + p.id, f).catch(speicherFehler);
+    Speicher.setzen(bildSchluessel(p.id), f).catch(speicherFehler);
     plaetzeAnzeigen(); saetzeAnzeigen();
   });
   kasten.querySelector('[data-tun="weg"]')?.addEventListener('click', () => {
@@ -409,7 +420,7 @@ function platzKasten(p) {
       delete zustand.ausrichtung[p.id];
       merken();
     }
-    Speicher.weg('bild-' + p.id).catch(() => {});
+    Speicher.weg(bildSchluessel(p.id)).catch(() => {});
     plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis();
   });
   kasten.querySelector('[data-tun="ausrichten"]')?.addEventListener('click', () => {
@@ -468,6 +479,76 @@ $('nur-mund').addEventListener('change', e => {
 });
 $('mund-b').addEventListener('input', e => { zustand.mund.w = Number(e.target.value); mundReglerAnzeigen(); merken(); });
 $('mund-h').addEventListener('input', e => { zustand.mund.h = Number(e.target.value); mundReglerAnzeigen(); merken(); });
+
+// ── Wörni-Sets ──────────────────────────────
+// Ein Set = eigene Bilder, Gesten und Einstellungen zur Figur.
+// Text, Aufnahme und Satz-Einstellungen gehören zum Video, nicht zum Set.
+// Das erste Set („standard“) nutzt die alten Speicher-Schlüssel weiter.
+const SET_FELDER = ['ausrichtung', 'gesten', 'naechsteGeste', 'mund', 'mundGesetzt', 'nurMund', 'figur'];
+const setLeer = () => ({
+  ausrichtung: {}, gesten: [], naechsteGeste: 1, mund: { x: 0.5, y: 0.6, w: 0.22, h: 0.1 },
+  mundGesetzt: false, nurMund: false, figur: { s: 1, x: 0, y: 0 }
+});
+const setFelder = () => JSON.parse(JSON.stringify(Object.fromEntries(SET_FELDER.map(k => [k, zustand[k]]))));
+const bildSchluessel = platz => zustand.aktivesSet === 'standard' ? 'bild-' + platz : `set-${zustand.aktivesSet}-bild-${platz}`;
+
+function setsAnzeigen() {
+  const wahl = $('set-wahl');
+  wahl.innerHTML = '';
+  for (const s of zustand.sets) {
+    const o = new Option(s.name, s.id);
+    o.selected = s.id === zustand.aktivesSet;
+    wahl.appendChild(o);
+  }
+  $('set-weg').disabled = zustand.sets.length < 2;
+}
+
+async function setLaden(id, { sichern = true } = {}) {
+  stoppen();
+  ausrichten = null;
+  if (mundModus) mundModusSetzen(false);
+  clearTimeout(merkTimer);
+  if (sichern) {
+    try { await Speicher.setzen('setstand-' + zustand.aktivesSet, setFelder()); } catch (_) {}
+  }
+  for (const k of Object.keys(bilder)) { URL.revokeObjectURL(bilder[k].url); delete bilder[k]; }
+  vorrat.clear();
+  hintergrundBild = null; hintergrund = '#C9C9C9';
+  zustand.aktivesSet = id;
+  let gemerkt = null;
+  try { gemerkt = await Speicher.holen('setstand-' + id); } catch (_) {}
+  Object.assign(zustand, setLeer(), gemerkt || {});
+  for (const p of allePlaetze()) {
+    try { const f = await Speicher.holen(bildSchluessel(p.id)); if (f) await bildLaden(p.id, f); } catch (_) {}
+  }
+  merken();
+  setsAnzeigen(); wahlAnzeigen(); plaetzeAnzeigen(); saetzeAnzeigen(); ausrichtenHinweis(); mundReglerAnzeigen();
+}
+
+$('set-wahl').addEventListener('change', e => setLaden(e.target.value));
+$('set-neu').addEventListener('click', () => {
+  const name = (prompt('Wie soll das neue Set heißen? (z. B. Wörni im Salon)', `Wörni ${zustand.sets.length + 1}`) || '').trim();
+  if (!name) return;
+  const id = 's' + Date.now().toString(36);
+  zustand.sets.push({ id, name: name.slice(0, 40) });
+  setLaden(id);
+});
+$('set-name').addEventListener('click', () => {
+  const s = zustand.sets.find(x => x.id === zustand.aktivesSet);
+  const name = (prompt('Neuer Name für dieses Set', s.name) || '').trim();
+  if (!name) return;
+  s.name = name.slice(0, 40);
+  merken(); setsAnzeigen();
+});
+$('set-weg').addEventListener('click', async () => {
+  if (zustand.sets.length < 2) return;
+  const s = zustand.sets.find(x => x.id === zustand.aktivesSet);
+  if (!confirm(`Set „${s.name}“ mit allen seinen Bildern löschen?`)) return;
+  for (const p of allePlaetze()) Speicher.weg(bildSchluessel(p.id)).catch(() => {});
+  Speicher.weg('setstand-' + s.id).catch(() => {});
+  zustand.sets = zustand.sets.filter(x => x.id !== s.id);
+  await setLaden(zustand.sets[0].id, { sichern: false });
+});
 
 // ── Sätze, Mimik, Geste, Bewegung ───────────
 function saetze() {
@@ -1374,14 +1455,18 @@ $('speichern').addEventListener('click', () => { if (ergebnisDatei) herunterlade
     if (stand) Object.assign(zustand, stand, { figur: { ...zustand.figur, ...stand.figur }, mund: { ...zustand.mund, ...stand.mund } });
     if (zustand.textArt === 'rechts' || zustand.textArt === 'links') zustand.textArt = 'blase'; // ältere Version
     if (zustand.hoehe === 0.9) zustand.hoehe = 1; // alter Standard, klang zittrig
+    if (!zustand.sets.some(x => x.id === zustand.aktivesSet)) zustand.aktivesSet = zustand.sets[0].id;
+    const setStand = await Speicher.holen('setstand-' + zustand.aktivesSet);
+    if (setStand) Object.assign(zustand, setLeer(), setStand);
     for (const p of allePlaetze()) {
-      const f = await Speicher.holen('bild-' + p.id);
+      const f = await Speicher.holen(bildSchluessel(p.id));
       if (f) try { await bildLaden(p.id, f); } catch (_) {}
     }
     const st = await Speicher.holen('stimme');
     if (st) try { await stimmeUebernehmen(st, zustand.aufnahmeName || 'Sprachaufnahme'); } catch (_) {}
   } catch (_) { /* kein Speicher: einfach frisch starten */ }
   $('text').value = zustand.text;
+  setsAnzeigen();
   formatSetzen();
   wahlAnzeigen();
   stimmenLaden();

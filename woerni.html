@@ -217,6 +217,7 @@ details[open] summary{margin-bottom:8px;}
         <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
         <label class="btn haupt" for="heft-dateien" id="heft-dateien-knopf">＋ Fertige Comics oder Videos hochladen</label>
         <input type="file" id="heft-dateien" accept="image/*,video/mp4,video/webm" multiple hidden>
+        <label class="reihe"><input type="checkbox" id="heft-ocr" checked style="accent-color:var(--gold);width:16px;height:16px;"> Text der Sprechblasen automatisch erkennen (für das Vorlesen)</label>
         <p class="klein">Mehrere auf einmal gehen. Sie kommen in der Reihenfolge der Dateinamen ins Heft (folge-01-seite-1, folge-01-seite-2 …), die Folge wird aus dem Namen übernommen. Comic-Seiten mit zwei Bildern übereinander werden beim Lesen nacheinander aufgedeckt.</p>
         <button class="btn" id="heft-seite">📖 Szene von oben als neue Seite ins Heft</button>
         <p class="klein">Die Szene oben wird im Comic-Modus aufgenommen (dauert so lange wie die Szene) und als Seite hochgeladen. Danach Text und Bilder für die nächste Seite ändern und wieder tippen.</p>
@@ -1006,6 +1007,29 @@ function heftAnzeigen() {
     vorlesen.value = seite.text || '';
     vorlesen.addEventListener('input', () => { seite.text = vorlesen.value.slice(0, 1000); heftSpaeterSpeichern(); });
     zeile.appendChild(vorlesen);
+    if (art === 'bild') {
+      const erkennen = document.createElement('button');
+      erkennen.className = 'btn';
+      erkennen.textContent = '🔎 Text aus dem Bild erkennen';
+      erkennen.onclick = async () => {
+        if (seite.text && !confirm('Den vorhandenen Vorlesetext durch den erkannten ersetzen?')) return;
+        erkennen.disabled = true; erkennen.textContent = 'Wird erkannt …';
+        try {
+          const antwort = await fetch(heftOeffentlich(`hefte/${heft.aktivId}/${seite.bild}`));
+          if (!antwort.ok) throw new Error('Bild nicht erreichbar');
+          const bitmap = await createImageBitmap(await antwort.blob());
+          const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
+          c.getContext('2d').drawImage(bitmap, 0, 0);
+          const text = await textErkennen(c);
+          if (!text) { alert('Auf dieser Seite wurden keine Sprechblasen gefunden.'); return; }
+          seite.text = text; vorlesen.value = text;
+          await heftDatenSpeichern();
+          heftStatus(`✓ Text von Seite ${i + 1} erkannt. Bitte kurz drüberlesen.`);
+        } catch (e) { heftFehler(e); }
+        finally { erkennen.disabled = false; erkennen.textContent = '🔎 Text aus dem Bild erkennen'; }
+      };
+      zeile.appendChild(erkennen);
+    }
     const kapitel = zeile.querySelector('[data-feld="kapitel"]');
     kapitel.value = seite.kapitel || '';
     kapitel.addEventListener('input', () => { seite.kapitel = kapitel.value.trim(); heftSpaeterSpeichern(); });
@@ -1131,6 +1155,95 @@ function teilungFinden(c) {
     return best && best[1] - best[0] >= 2 ? Math.round((best[0] + best[1]) / 2 / H * 1000) / 1000 : null;
   } catch (_) { return null; }
 }
+
+// ── Texterkennung (Sprechblasen → Vorlesetext) ──
+// Läuft nur im Browser (tesseract.js, deutsches Sprachpaket von jsDelivr,
+// wird beim ersten Mal geladen). Erst werden die Sprechblasen gesucht
+// (zusammenhängende reinweiße Flächen; das Shirt ist cremefarben), dann wird
+// jede Blase einzeln gelesen. Ergebnis: eine Zeile je Blase, von oben nach unten.
+const OCR_SKRIPT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocrWorker = null;
+async function ocrBereit() {
+  if (ocrWorker) return ocrWorker;
+  if (!window.Tesseract) {
+    await new Promise((ok, nein) => {
+      const sk = document.createElement('script');
+      sk.src = OCR_SKRIPT; sk.onload = ok; sk.onerror = () => nein(new Error('Texterkennung konnte nicht geladen werden (Internet?).'));
+      document.head.appendChild(sk);
+    });
+  }
+  ocrWorker = await Tesseract.createWorker('deu');
+  return ocrWorker;
+}
+
+function blasenFinden(c) {
+  const W = 360, H = Math.round(W * c.height / c.width);
+  const k2 = document.createElement('canvas'); k2.width = W; k2.height = H;
+  const k = k2.getContext('2d'); k.drawImage(c, 0, 0, W, H);
+  const d = k.getImageData(0, 0, W, H).data;
+  const weiss = new Uint8Array(W * H), gesehen = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) weiss[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) >= 247 ? 1 : 0;
+  const blasen = [], stapel = new Int32Array(W * H);
+  for (let start = 0; start < W * H; start++) {
+    if (!weiss[start] || gesehen[start]) continue;
+    let sp = 0, n = 0, l = W, r = 0, o = H, u = 0;
+    stapel[sp++] = start; gesehen[start] = 1;
+    while (sp) {
+      const i = stapel[--sp], x = i % W, y = (i / W) | 0;
+      n++; if (x < l) l = x; if (x > r) r = x; if (y < o) o = y; if (y > u) u = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+        if (j >= 0 && weiss[j] && !gesehen[j]) { gesehen[j] = 1; stapel[sp++] = j; }
+      }
+    }
+    const bw = r - l + 1, bh = u - o + 1;
+    // ganz oben liegende Flächen (z. B. Schild „Folge 3 · 1/2“) sind keine Sprechblasen
+    if (n > W * H * 0.006 && bw < W * 0.8 && bh < H * 0.45 && n / (bw * bh) > 0.55 && u > H * 0.09) {
+      const m = c.width / W;
+      blasen.push({ x: l * m, y: o * m, w: bw * m, h: bh * m });
+    }
+  }
+  return blasen.sort((a, b) => (Math.abs(a.y - b.y) < c.height * 0.05 ? a.x - b.x : a.y - b.y));
+}
+
+function ocrAufraeumen(roh) {
+  const text = roh
+    .replace(/([a-zäöüß])-\s*\n\s*([a-zäöüß])/g, '$1$2')   // Lehr-\nabschluss → Lehrabschluss
+    .replace(/-\s*\n\s*/g, '-')                            // Rezeptur-\nPlaner → Rezeptur-Planer
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/[|_~^`´<>{}\[\]\\=+*#@©®°§$€&]/g, ' ')       // Bildrauschen und Emoji-Reste
+    .split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w))     // Wörter ohne Buchstaben/Ziffern weg
+    .join(' ').replace(/\s+([.,!?;:…])/g, '$1').replace(/(\p{L})[-‐–]\s+(?=\p{Lu})/gu, '$1-').trim();
+  // Emojis am Ende einer Blase werden oft zu kurzen Zeichenresten („nm, A“): nach dem
+  // letzten Satzzeichen höchstens 3 kurze Reste → weg
+  const ende = text.search(/[.!?…](?=[^.!?…]*$)/);
+  if (ende >= 0) {
+    const rest = text.slice(ende + 1).trim().split(/\s+/).filter(Boolean);
+    if (rest.length && rest.length <= 3 && rest.every(w => w.length <= 5)) return text.slice(0, ende + 1);
+  }
+  return text;
+}
+
+// Sprechblasen-Text eines Bildes (Canvas); null, wenn keine Blase gefunden
+async function textErkennen(c) {
+  const blasen = blasenFinden(c);
+  if (!blasen.length) return null;
+  const worker = await ocrBereit();
+  const zeilen = [];
+  for (const b of blasen) {
+    // etwas innerhalb der Blase bleiben (ohne Rand), klein gedruckten Text vergrößern
+    const rand = Math.min(b.w, b.h) * 0.06, mass = Math.max(1, 900 / b.w);
+    const k2 = document.createElement('canvas');
+    k2.width = Math.round((b.w - 2 * rand) * mass); k2.height = Math.round((b.h - 2 * rand) * mass);
+    const k = k2.getContext('2d');
+    k.fillStyle = '#fff'; k.fillRect(0, 0, k2.width, k2.height);
+    k.drawImage(c, b.x + rand, b.y + rand, b.w - 2 * rand, b.h - 2 * rand, 0, 0, k2.width, k2.height);
+    const { data } = await worker.recognize(k2);
+    const text = ocrAufraeumen(data.text || '');
+    if (text && !/^(folge|finale|weihnachten)\b[\s\d·\/\-.]*$/i.test(text)) zeilen.push(text);
+  }
+  return zeilen.join('\n');
+}
+
 async function bildSeiteMachen(datei, sid) {
   const { img, url } = await bildLesen(datei);
   try {
@@ -1144,6 +1257,12 @@ async function bildSeiteMachen(datei, sid) {
     const teilung = teilungFinden(c);
     const seite = { id: sid, art: 'bild', bild: `seite-${sid}.jpg`, breite: c.width, hoehe: c.height,
       kapitel: kapitelAusName(datei.name), bewegung: teilung ? 'nacheinander' : 'zoom', teilung };
+    if ($('heft-ocr').checked) {
+      try {
+        heftStatus(`${$('heft-status').textContent.replace(/ · Text wird erkannt …$/, '')} · Text wird erkannt …`);
+        seite.text = (await textErkennen(c)) || '';
+      } catch (e) { console.error(e); seite.text = ''; }
+    }
     return { seite, dateien: [[seite.bild, blob, 'image/jpeg']] };
   } finally { URL.revokeObjectURL(url); }
 }
@@ -1225,7 +1344,7 @@ async function heftDateienHochladen(liste, ersetzen = null) {
   }
   heftAnzeigen();
   if (fehler.length) heftStatus(`${fertig} hochgeladen. Nicht geklappt: ${fehler.join(' ')}`, true);
-  else heftStatus(`✓ ${fertig} Seite(n) hochgeladen. Das Heft hat jetzt ${heft.daten.seiten.length} Seiten.`);
+  else heftStatus(`✓ ${fertig} Seite(n) hochgeladen. Das Heft hat jetzt ${heft.daten.seiten.length} Seiten.${$('heft-ocr').checked ? ' Bitte die erkannten Vorlesetexte kurz drüberlesen.' : ''}`);
 }
 $('heft-alle-texte-los').addEventListener('click', async () => {
   if (!heft.daten) return;

@@ -43,6 +43,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
 .leiste button:disabled{opacity:.35;cursor:default;}
 .leiste button[aria-pressed="true"]{background:var(--gold-light);border-color:var(--gold);}
 .fuss{font-size:12px;color:var(--sub);}
+.pdf-knopf{border:none;background:none;color:var(--gold-ink);font:inherit;text-decoration:underline;cursor:pointer;padding:4px;}
+.pdf-knopf:disabled{opacity:.6;cursor:default;text-decoration:none;}
 .nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
 .meldung{font-size:15px;color:var(--sub);text-align:center;max-width:32ch;line-height:1.5;}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
@@ -59,8 +61,9 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
   <button id="vor" aria-label="Nächste Seite">›</button>
   <button id="vorlesen" aria-pressed="false" aria-label="Vorlesen" hidden>🔊</button>
 </div>
-<p class="fuss" id="fuss" hidden>A Great Hair Day</p>
+<p class="fuss" id="fuss" hidden>A Great Hair Day · <button id="pdf" class="pdf-knopf">📄 Als PDF herunterladen</button></p>
 
+<script src="heft-pdf.js"></script>
 <script>
 // Öffentliches Wörni-Comic-Heft: liest hefte/<id>/heft.json aus dem
 // öffentlichen Bucket „woerni-heft“ (Migration 20261130090000_woerni_heft.sql),
@@ -69,7 +72,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
 const SPEICHER = 'https://wrxlaltgtgkdomklgrlj.supabase.co/storage/v1/object/public/woerni-heft/';
 const $ = id => document.getElementById(id);
 const heftId = new URLSearchParams(location.search).get('h') || '';
-let seiten = [], jetzt = 0;
+let seiten = [], jetzt = 0, pdfDaten = null;
 
 function fehler(text) { $('meldung').textContent = text; $('meldung').hidden = false; $('buch').hidden = $('leiste').hidden = true; }
 
@@ -164,6 +167,7 @@ async function laden() {
   } catch (_) { fehler(navigator.onLine ? 'Dieses Heft gibt es nicht (mehr).' : 'Keine Internetverbindung.'); return; }
 
   const titel = String(daten.titel || 'Wörni erzählt').slice(0, 60);
+  pdfDaten = daten;
   const untertitel = String(daten.untertitel || '').slice(0, 80);
   document.title = `${titel} — A great hair day`;
   // Nur Dateinamen im erwarteten Muster verwenden (die Datei kommt aus dem Speicher)
@@ -261,6 +265,27 @@ $('vorlesen').onclick = () => {
   if (vorlesenAn) { stimmeWaehlen(); seiteZeigen(jetzt); } else synth?.cancel();
 };
 if (synth) { stimmeWaehlen(); synth.addEventListener?.('voiceschanged', stimmeWaehlen); }
+
+// PDF zum Mitnehmen (ohne Bewegung und Vorlesen)
+$('pdf').onclick = async () => {
+  if (!pdfDaten) return;
+  const knopf = $('pdf');
+  knopf.disabled = true;
+  try {
+    const sicher = /^seite-s[a-z0-9]{8}\.jpg$/;
+    const blob = await HeftPdf.erstellen({
+      titel: String(pdfDaten.titel || 'Wörni erzählt').slice(0, 60), untertitel: String(pdfDaten.untertitel || '').slice(0, 80),
+      seiten: (Array.isArray(pdfDaten.seiten) ? pdfDaten.seiten : []).filter(s => s && (s.art === 'bild' ? sicher.test(s.bild) : sicher.test(s.poster || ''))),
+      bildUrl: name => SPEICHER + `hefte/${heftId}/${name}`,
+      fortschritt: (n, gesamt) => { knopf.textContent = `PDF wird erstellt … ${n}/${gesamt}`; }
+    });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = HeftPdf.dateiname(pdfDaten.titel);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { console.error(e); alert('Das PDF konnte nicht erstellt werden. Bitte nochmal versuchen.'); }
+  finally { knopf.disabled = false; knopf.textContent = '📄 Als PDF herunterladen'; }
+};
 
 $('vor').onclick = () => seiteZeigen(jetzt + 1);
 $('zurueck').onclick = () => seiteZeigen(jetzt - 1);

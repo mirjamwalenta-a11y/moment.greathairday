@@ -76,7 +76,8 @@ details[open] summary{margin-bottom:8px;}
 [hidden]{display:none!important;}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
+<script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>
+<script src="heft-pdf.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
 </head>
 <body>
 <div class="wrap">
@@ -234,6 +235,7 @@ details[open] summary{margin-bottom:8px;}
         <div class="knoepfe">
           <button class="btn" id="heft-link">🔗 Link kopieren</button>
           <a class="btn" id="heft-ansehen" target="_blank" rel="noopener" style="text-decoration:none;">Heft ansehen</a>
+          <button class="btn" id="heft-pdf">📄 Als PDF speichern</button>
         </div>
         <p class="hinweis">Öffentlich: Wer den Link hat, kann das Heft lesen. Bitte keine Fotos oder Namen von Kund:innen ohne deren Einverständnis.</p>
       </div>
@@ -1444,6 +1446,22 @@ $('heft-seite').addEventListener('click', async () => {
     heftStatus(`✓ Seite ${heft.daten.seiten.length} ist im Heft.`);
   } catch (e) { heftFehler(e); }
   finally { heft.laeuft = false; }
+});
+
+$('heft-pdf').addEventListener('click', async () => {
+  if (!heft.daten?.seiten.length) { alert('Das Heft hat noch keine Seiten.'); return; }
+  const knopf = $('heft-pdf');
+  knopf.disabled = true;
+  try {
+    const blob = await HeftPdf.erstellen({
+      titel: heft.daten.titel, untertitel: heft.daten.untertitel, seiten: heft.daten.seiten,
+      bildUrl: name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`),
+      fortschritt: (n, gesamt) => heftStatus(`PDF wird erstellt … Seite ${n} von ${gesamt}`)
+    });
+    herunterladen(new File([blob], HeftPdf.dateiname(heft.daten.titel), { type: 'application/pdf' }));
+    heftStatus('✓ PDF gespeichert (Ordner „Downloads“). Bewegung und Vorlesen gibt es nur im Online-Heft.');
+  } catch (e) { console.error(e); heftStatus(e.message || 'Das PDF konnte nicht erstellt werden.', true); }
+  finally { knopf.disabled = false; }
 });
 
 $('heft-link').addEventListener('click', async e => {

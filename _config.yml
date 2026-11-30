@@ -1,0 +1,10 @@
+# GitHub Pages: diese Dateien gehören nicht auf die Webseite der App.
+# Sie bleiben im Repo, werden aber nicht mit veröffentlicht.
+# LIZENZEN-DRITTE.md bleibt bewusst online (Lizenzhinweis für ki-check.js).
+exclude:
+  - CLAUDE.md
+  - INSTAGRAM.md
+  - README.md
+  - stimme.md
+  - supabase
+  - ablage

@@ -41,6 +41,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
 .leiste{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;}
 .leiste button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:20px;cursor:pointer;}
 .leiste button:disabled{opacity:.35;cursor:default;}
+.leiste button[aria-pressed="true"]{background:var(--gold-light);border-color:var(--gold);}
 .fuss{font-size:12px;color:var(--sub);}
 .nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
 .meldung{font-size:15px;color:var(--sub);text-align:center;max-width:32ch;line-height:1.5;}
@@ -56,6 +57,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
   <button id="zurueck" aria-label="Vorige Seite">‹</button>
   <span id="zaehler" aria-live="polite"></span>
   <button id="vor" aria-label="Nächste Seite">›</button>
+  <button id="vorlesen" aria-pressed="false" aria-label="Vorlesen" hidden>🔊</button>
 </div>
 <p class="fuss" id="fuss" hidden>A Great Hair Day</p>
 
@@ -70,6 +72,31 @@ const heftId = new URLSearchParams(location.search).get('h') || '';
 let seiten = [], jetzt = 0;
 
 function fehler(text) { $('meldung').textContent = text; $('meldung').hidden = false; $('buch').hidden = $('leiste').hidden = true; }
+
+// ── Vorlesen mit der Stimme des Geräts (an/aus, wird gemerkt) ──
+const synth = window.speechSynthesis;
+let vorlesenAn = false, stimme = null;
+try { vorlesenAn = localStorage.getItem('heft-vorlesen') === 'an'; } catch (_) {}
+function stimmeWaehlen() {
+  const alle = (synth?.getVoices() || []).filter(v => /^de/i.test(v.lang));
+  const maennlich = /männ|male|markus|stefan|hans|michael|florian|jonas|conrad|klaus|yannick|viktor/i;
+  const wert = v => (/^de[-_]AT/i.test(v.lang) ? 4 : 0) + (maennlich.test(v.name) ? 3 : 0) + (v.localService ? 1 : 0);
+  stimme = alle.sort((a, b) => wert(b) - wert(a))[0] || null;
+}
+// Text vorlesen, Zeile für Zeile; nachErsterZeile läuft, wenn die erste Zeile gesprochen ist
+function vorlesen(text, nachErsterZeile) {
+  synth?.cancel();
+  const zeilen = String(text || '').split(/\n+/).map(z => z.trim()).filter(Boolean);
+  if (!vorlesenAn || !synth || !zeilen.length) return false;
+  zeilen.forEach((z, i) => {
+    const u = new SpeechSynthesisUtterance(z);
+    if (stimme) { u.voice = stimme; u.lang = stimme.lang; } else u.lang = 'de-AT';
+    u.rate = 0.95;
+    if (i === 0 && nachErsterZeile) u.onend = nachErsterZeile;
+    synth.speak(u);
+  });
+  return true;
+}
 
 let aufdeckenTimer = null;
 function seiteZeigen(nr) {
@@ -97,12 +124,15 @@ function seiteZeigen(nr) {
         if (i === nr) {
           rahmen.offsetWidth; // Startzustand übernehmen, dann wieder mit Übergang
           rahmen.style.transition = '';
-          aufdeckenTimer = setTimeout(() => aufdecken(comic), 2600);
+          // beim Vorlesen: aufdecken, wenn die erste Sprechblase gesprochen ist (spätestens nach 12 s)
+          aufdeckenTimer = setTimeout(() => aufdecken(comic), vorlesenAn && seiten[i].dataset.text ? 12000 : 2600);
         }
       }
     }
   });
   jetzt = nr;
+  const el = seiten[nr], comicJetzt = el.querySelector('.comic.nacheinander');
+  vorlesen(el.dataset.text, comicJetzt ? () => { if (jetzt === nr) { clearTimeout(aufdeckenTimer); aufdecken(comicJetzt); } } : null);
   $('zurueck').disabled = nr === 0;
   $('vor').disabled = nr === seiten.length - 1;
   const kapitel = seiten[nr].dataset.kapitel;
@@ -178,7 +208,9 @@ async function laden() {
       const tippen = document.createElement('button'); tippen.className = 'tippen'; tippen.textContent = 'Weiterlesen ↓'; tippen.hidden = true;
       tippen.onclick = e => { e.stopPropagation(); clearTimeout(aufdeckenTimer); aufdecken(comic); };
       comic.append(rahmen, tippen);
-      seiteBauen([comic]).dataset.kapitel = kapitel;
+      const seiteEl = seiteBauen([comic]);
+      seiteEl.dataset.kapitel = kapitel;
+      seiteEl.dataset.text = String(s.text || '').slice(0, 1000);
       continue;
     }
     const v = document.createElement('video');
@@ -191,7 +223,9 @@ async function laden() {
     const nochmal = document.createElement('button'); nochmal.className = 'nochmal'; nochmal.textContent = '↻ Nochmal'; nochmal.hidden = true;
     nochmal.onclick = e => { e.stopPropagation(); v.currentTime = 0; v.play().catch(() => {}); nochmal.hidden = true; };
     v.addEventListener('ended', () => { nochmal.hidden = false; });
-    seiteBauen([v, text, nochmal]).dataset.kapitel = kapitel;
+    const seiteEl = seiteBauen([v, text, nochmal]);
+    seiteEl.dataset.kapitel = kapitel;
+    seiteEl.dataset.text = String(s.text || '').slice(0, 1000);
   }
 
   // Schlussseite
@@ -209,8 +243,24 @@ async function laden() {
 
   $('meldung').hidden = true;
   $('buch').hidden = $('leiste').hidden = $('fuss').hidden = false;
+  vorlesenKnopf();
   seiteZeigen(0);
 }
+
+// 🔊 nur zeigen, wenn das Gerät vorlesen kann und das Heft Vorlesetexte hat
+function vorlesenKnopf() {
+  const knopf = $('vorlesen');
+  knopf.hidden = !synth || !seiten.some(el => el.dataset.text);
+  knopf.setAttribute('aria-pressed', String(vorlesenAn));
+  knopf.setAttribute('aria-label', vorlesenAn ? 'Vorlesen aus' : 'Vorlesen an');
+}
+$('vorlesen').onclick = () => {
+  vorlesenAn = !vorlesenAn;
+  try { localStorage.setItem('heft-vorlesen', vorlesenAn ? 'an' : 'aus'); } catch (_) {}
+  vorlesenKnopf();
+  if (vorlesenAn) { stimmeWaehlen(); seiteZeigen(jetzt); } else synth?.cancel();
+};
+if (synth) { stimmeWaehlen(); synth.addEventListener?.('voiceschanged', stimmeWaehlen); }
 
 $('vor').onclick = () => seiteZeigen(jetzt + 1);
 $('zurueck').onclick = () => seiteZeigen(jetzt - 1);

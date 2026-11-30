@@ -220,6 +220,14 @@ details[open] summary{margin-bottom:8px;}
         <p class="klein">Mehrere auf einmal gehen. Sie kommen in der Reihenfolge der Dateinamen ins Heft (folge-01-seite-1, folge-01-seite-2 …), die Folge wird aus dem Namen übernommen. Comic-Seiten mit zwei Bildern übereinander werden beim Lesen nacheinander aufgedeckt.</p>
         <button class="btn" id="heft-seite">📖 Szene von oben als neue Seite ins Heft</button>
         <p class="klein">Die Szene oben wird im Comic-Modus aufgenommen (dauert so lange wie die Szene) und als Seite hochgeladen. Danach Text und Bilder für die nächste Seite ändern und wieder tippen.</p>
+        <details>
+          <summary>Vorlesetexte für alle Seiten auf einmal einfügen</summary>
+          <div class="gruppe">
+            <p class="klein">Im Heft gibt es für die Leser einen 🔊-Knopf: Dann liest die Stimme des Handys den Text jeder Seite vor. Hier die Texte aller Seiten der Reihe nach einfügen, zwischen zwei Seiten eine leere Zeile. Jede Sprechblase in eine eigene Zeile: Bei Comic-Seiten mit zwei Bildern wird das untere aufgedeckt, wenn die erste Zeile gesprochen ist.</p>
+            <textarea class="eingabe" id="heft-alle-texte" rows="8" placeholder="Hallo, ich bin Wörni und ganz neu bei Mirjam im Salon!&#10;Mirjam hat mich für eine ganz besondere Aufgabe geholt.&#10;&#10;Welche, verrate ich euch nach und nach …"></textarea>
+            <button class="btn" id="heft-alle-texte-los">Texte übernehmen</button>
+          </div>
+        </details>
         <div id="heft-seiten" class="gruppe"></div>
         <div class="knoepfe">
           <button class="btn" id="heft-link">🔗 Link kopieren</button>
@@ -987,6 +995,17 @@ function heftAnzeigen() {
     zeile.querySelector('.name').textContent = `Seite ${i + 1}`;
     zeile.querySelector('.name').appendChild(document.createElement('small')).textContent =
       art === 'bild' ? 'Comic-Bild' : seite.text ? 'Szene: ' + seite.text.slice(0, 40) : 'Video';
+    const vorlesen = document.createElement('textarea');
+    vorlesen.className = 'eingabe';
+    vorlesen.rows = 2;
+    vorlesen.maxLength = 1000;
+    vorlesen.placeholder = 'Vorlesetext (jede Sprechblase eine Zeile)';
+    vorlesen.setAttribute('aria-label', 'Vorlesetext dieser Seite');
+    vorlesen.style.fontSize = '14px';
+    vorlesen.style.minHeight = '0';
+    vorlesen.value = seite.text || '';
+    vorlesen.addEventListener('input', () => { seite.text = vorlesen.value.slice(0, 1000); heftSpaeterSpeichern(); });
+    zeile.appendChild(vorlesen);
     const kapitel = zeile.querySelector('[data-feld="kapitel"]');
     kapitel.value = seite.kapitel || '';
     kapitel.addEventListener('input', () => { seite.kapitel = kapitel.value.trim(); heftSpaeterSpeichern(); });
@@ -1187,6 +1206,7 @@ async function heftDateienHochladen(liste, ersetzen = null) {
         if (ersetzen !== null) {
           const alt = heft.daten.seiten[ersetzen];
           if (alt?.kapitel) seite.kapitel = alt.kapitel;
+          if (alt?.text && !seite.text) seite.text = alt.text; // Vorlesetext bleibt beim Austauschen
           heft.daten.seiten[ersetzen] = seite;
           if (alt) wolke.sb.storage.from(HEFT_BUCKET).remove(seitenDateien(alt).map(n => `hefte/${heft.aktivId}/${n}`)).catch(() => {});
         } else heft.daten.seiten.push(seite);
@@ -1207,6 +1227,18 @@ async function heftDateienHochladen(liste, ersetzen = null) {
   if (fehler.length) heftStatus(`${fertig} hochgeladen. Nicht geklappt: ${fehler.join(' ')}`, true);
   else heftStatus(`✓ ${fertig} Seite(n) hochgeladen. Das Heft hat jetzt ${heft.daten.seiten.length} Seiten.`);
 }
+$('heft-alle-texte-los').addEventListener('click', async () => {
+  if (!heft.daten) return;
+  const bloecke = $('heft-alle-texte').value.replace(/\r/g, '').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+  if (!bloecke.length) { alert('Bitte zuerst die Texte einfügen.'); return; }
+  const n = Math.min(bloecke.length, heft.daten.seiten.length);
+  if (bloecke.length !== heft.daten.seiten.length &&
+      !confirm(`Es sind ${bloecke.length} Texte, das Heft hat ${heft.daten.seiten.length} Seiten. Die ersten ${n} Seiten bekommen die Texte der Reihe nach. Weiter?`)) return;
+  for (let i = 0; i < n; i++) heft.daten.seiten[i].text = bloecke[i].slice(0, 1000);
+  heftAnzeigen();
+  try { await heftDatenSpeichern(); heftStatus(`✓ ${n} Vorlesetexte übernommen.`); } catch (e) { heftFehler(e); }
+});
+
 $('heft-dateien').addEventListener('change', async e => {
   const dateien = [...e.target.files];
   e.target.value = '';

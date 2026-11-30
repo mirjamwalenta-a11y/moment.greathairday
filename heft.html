@@ -30,16 +30,24 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
 .umschlag .rule{width:64px;height:2px;background:var(--gold);}
 .umschlag p{font-size:15px;color:var(--sub);line-height:1.5;max-width:28ch;}
 .umschlag .los{margin-top:10px;border:none;background:var(--ink);color:#fff;border-radius:10px;padding:12px 18px;font:600 15px var(--sans);cursor:pointer;}
+.comic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--surface);overflow:hidden;}
+.comic .rahmen{position:relative;max-width:100%;max-height:100%;width:100%;}
+.comic img{width:100%;height:100%;object-fit:contain;display:block;background:var(--surface);}
+.comic.nacheinander .rahmen{transition:clip-path .9s cubic-bezier(.3,.7,.2,1);}
+.comic.zoom.an img{animation:heran 9s ease-out forwards;}
+@keyframes heran{from{transform:scale(1);}to{transform:scale(1.05);}}
+.tippen{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);border:none;border-radius:20px;background:rgba(28,27,25,.6);color:#fff;font:600 13px var(--sans);padding:8px 12px;cursor:pointer;}
 .nochmal{position:absolute;right:12px;bottom:12px;border:none;border-radius:20px;background:rgba(28,27,25,.6);color:#fff;font:600 13px var(--sans);padding:8px 12px;cursor:pointer;}
 .leiste{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;}
 .leiste button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:20px;cursor:pointer;}
 .leiste button:disabled{opacity:.35;cursor:default;}
+.leiste button[aria-pressed="true"]{background:var(--gold-light);border-color:var(--gold);}
 .fuss{font-size:12px;color:var(--sub);}
 .nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
 .meldung{font-size:15px;color:var(--sub);text-align:center;max-width:32ch;line-height:1.5;}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 [hidden]{display:none!important;}
-@media (prefers-reduced-motion: reduce){.seite{transition:opacity .3s;}.seite.weg{transform:none;}}
+@media (prefers-reduced-motion: reduce){.seite{transition:opacity .3s;}.seite.weg{transform:none;}.comic.zoom.an img{animation:none;}}
 </style>
 </head>
 <body>
@@ -49,6 +57,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;
   <button id="zurueck" aria-label="Vorige Seite">‹</button>
   <span id="zaehler" aria-live="polite"></span>
   <button id="vor" aria-label="Nächste Seite">›</button>
+  <button id="vorlesen" aria-pressed="false" aria-label="Vorlesen" hidden>🔊</button>
 </div>
 <p class="fuss" id="fuss" hidden>A Great Hair Day</p>
 
@@ -64,21 +73,76 @@ let seiten = [], jetzt = 0;
 
 function fehler(text) { $('meldung').textContent = text; $('meldung').hidden = false; $('buch').hidden = $('leiste').hidden = true; }
 
+// ── Vorlesen mit der Stimme des Geräts (an/aus, wird gemerkt) ──
+const synth = window.speechSynthesis;
+let vorlesenAn = false, stimme = null;
+try { vorlesenAn = localStorage.getItem('heft-vorlesen') === 'an'; } catch (_) {}
+function stimmeWaehlen() {
+  const alle = (synth?.getVoices() || []).filter(v => /^de/i.test(v.lang));
+  const maennlich = /männ|male|markus|stefan|hans|michael|florian|jonas|conrad|klaus|yannick|viktor/i;
+  const wert = v => (/^de[-_]AT/i.test(v.lang) ? 4 : 0) + (maennlich.test(v.name) ? 3 : 0) + (v.localService ? 1 : 0);
+  stimme = alle.sort((a, b) => wert(b) - wert(a))[0] || null;
+}
+// Text vorlesen, Zeile für Zeile; nachErsterZeile läuft, wenn die erste Zeile gesprochen ist
+function vorlesen(text, nachErsterZeile) {
+  synth?.cancel();
+  const zeilen = String(text || '').split(/\n+/).map(z => z.trim()).filter(Boolean);
+  if (!vorlesenAn || !synth || !zeilen.length) return false;
+  zeilen.forEach((z, i) => {
+    const u = new SpeechSynthesisUtterance(z);
+    if (stimme) { u.voice = stimme; u.lang = stimme.lang; } else u.lang = 'de-AT';
+    u.rate = 0.95;
+    if (i === 0 && nachErsterZeile) u.onend = nachErsterZeile;
+    synth.speak(u);
+  });
+  return true;
+}
+
+let aufdeckenTimer = null;
 function seiteZeigen(nr) {
   nr = Math.max(0, Math.min(seiten.length - 1, nr));
+  clearTimeout(aufdeckenTimer);
   seiten.forEach((el, i) => {
     el.classList.toggle('weg', i < nr);
     el.classList.toggle('wartet', i > nr);
     el.setAttribute('aria-hidden', String(i !== nr));
+    // nur die Seiten in der Nähe laden (bei vielen Seiten sonst sehr viel auf einmal)
+    if (Math.abs(i - nr) <= 2) el.querySelectorAll('[data-src]').forEach(m => { m.src = m.dataset.src; m.removeAttribute('data-src'); });
     const v = el.querySelector('video');
-    if (!v) return;
-    if (i === nr) { v.currentTime = 0; v.play().catch(() => {}); el.querySelector('.nochmal').hidden = true; }
-    else v.pause();
+    if (v) {
+      if (i === nr) { v.currentTime = 0; v.play().catch(() => {}); el.querySelector('.nochmal').hidden = true; }
+      else v.pause();
+    }
+    const comic = el.querySelector('.comic');
+    if (comic) {
+      comic.classList.toggle('an', i === nr);
+      if (comic.classList.contains('nacheinander')) {
+        const rahmen = comic.querySelector('.rahmen'), knopf = comic.querySelector('.tippen');
+        rahmen.style.transition = 'none';
+        rahmen.style.clipPath = `inset(0 0 ${Math.round((1 - comic.dataset.teilung) * 1000) / 10}% 0)`;
+        knopf.hidden = i !== nr;
+        if (i === nr) {
+          rahmen.offsetWidth; // Startzustand übernehmen, dann wieder mit Übergang
+          rahmen.style.transition = '';
+          // beim Vorlesen: aufdecken, wenn die erste Sprechblase gesprochen ist (spätestens nach 12 s)
+          aufdeckenTimer = setTimeout(() => aufdecken(comic), vorlesenAn && seiten[i].dataset.text ? 12000 : 2600);
+        }
+      }
+    }
   });
   jetzt = nr;
+  const el = seiten[nr], comicJetzt = el.querySelector('.comic.nacheinander');
+  vorlesen(el.dataset.text, comicJetzt ? () => { if (jetzt === nr) { clearTimeout(aufdeckenTimer); aufdecken(comicJetzt); } } : null);
   $('zurueck').disabled = nr === 0;
   $('vor').disabled = nr === seiten.length - 1;
-  $('zaehler').textContent = nr === 0 ? 'Umschlag' : nr === seiten.length - 1 && seiten[nr].dataset.ende ? 'Ende' : `Seite ${nr} von ${seiten.length - 2}`;
+  const kapitel = seiten[nr].dataset.kapitel;
+  $('zaehler').textContent = nr === 0 ? 'Umschlag' : nr === seiten.length - 1 && seiten[nr].dataset.ende ? 'Ende'
+    : `${kapitel ? kapitel + ' · ' : ''}Seite ${nr} von ${seiten.length - 2}`;
+}
+// unteres Comic-Bild aufdecken (nach kurzer Lesezeit oder beim Tippen)
+function aufdecken(comic) {
+  comic.querySelector('.rahmen').style.clipPath = 'inset(0 0 0 0)';
+  comic.querySelector('.tippen').hidden = true;
 }
 
 function seiteBauen(inhalt) {
@@ -103,10 +167,15 @@ async function laden() {
   const untertitel = String(daten.untertitel || '').slice(0, 80);
   document.title = `${titel} — A great hair day`;
   // Nur Dateinamen im erwarteten Muster verwenden (die Datei kommt aus dem Speicher)
-  const liste = (Array.isArray(daten.seiten) ? daten.seiten : []).filter(s =>
-    s && /^seite-s[a-z0-9]{8}\.(mp4|webm)$/.test(s.video) && /^seite-s[a-z0-9]{8}\.jpg$/.test(s.poster));
-  const erste = liste[0];
-  if (erste && erste.breite > 0 && erste.hoehe > 0) $('buch').style.setProperty('--seitenformat', String(Math.min(1.2, Math.max(0.5, erste.breite / erste.hoehe))));
+  const name = /^seite-s[a-z0-9]{8}\.(mp4|webm|jpg)$/;
+  const liste = (Array.isArray(daten.seiten) ? daten.seiten : []).filter(s => s && (s.art === 'bild'
+    ? name.test(s.bild) && /\.jpg$/.test(s.bild)
+    : name.test(s.video) && /\.(mp4|webm)$/.test(s.video) && (!s.poster || (name.test(s.poster) && /\.jpg$/.test(s.poster)))));
+  // Format des Hefts = das Seitenformat, das am häufigsten vorkommt
+  const formate = {};
+  for (const x of liste) if (x.breite > 0 && x.hoehe > 0) { const f = (x.breite / x.hoehe).toFixed(2); formate[f] = (formate[f] || 0) + 1; }
+  const haeufigstes = Object.entries(formate).sort((p, q) => q[1] - p[1])[0];
+  if (haeufigstes) $('buch').style.setProperty('--seitenformat', String(Math.min(1.2, Math.max(0.5, Number(haeufigstes[0])))));
 
   // Umschlag
   const umschlag = document.createElement('div');
@@ -123,17 +192,40 @@ async function laden() {
 
   // Seiten
   for (const s of liste) {
+    const kapitel = String(s.kapitel || '').slice(0, 40);
+    if (s.art === 'bild') {
+      const comic = document.createElement('div');
+      const teilung = Number(s.teilung);
+      const nacheinander = s.bewegung === 'nacheinander' && teilung > 0.2 && teilung < 0.8;
+      comic.className = 'comic ' + (nacheinander ? 'nacheinander' : s.bewegung === 'ohne' ? '' : 'zoom');
+      if (nacheinander) comic.dataset.teilung = String(teilung);
+      const rahmen = document.createElement('div'); rahmen.className = 'rahmen';
+      if (s.breite > 0 && s.hoehe > 0) rahmen.style.aspectRatio = `${s.breite} / ${s.hoehe}`;
+      const img = document.createElement('img');
+      img.alt = kapitel ? `Comic-Seite, ${kapitel}` : 'Comic-Seite';
+      img.dataset.src = SPEICHER + `hefte/${heftId}/${s.bild}`;
+      rahmen.appendChild(img);
+      const tippen = document.createElement('button'); tippen.className = 'tippen'; tippen.textContent = 'Weiterlesen ↓'; tippen.hidden = true;
+      tippen.onclick = e => { e.stopPropagation(); clearTimeout(aufdeckenTimer); aufdecken(comic); };
+      comic.append(rahmen, tippen);
+      const seiteEl = seiteBauen([comic]);
+      seiteEl.dataset.kapitel = kapitel;
+      seiteEl.dataset.text = String(s.text || '').slice(0, 1000);
+      continue;
+    }
     const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.muted = true; v.playsInline = true; v.preload = 'none';
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-    v.poster = SPEICHER + `hefte/${heftId}/${s.poster}`;
-    v.src = SPEICHER + `hefte/${heftId}/${s.video}`;
+    if (s.poster) v.poster = SPEICHER + `hefte/${heftId}/${s.poster}`;
+    v.dataset.src = SPEICHER + `hefte/${heftId}/${s.video}`;
     v.setAttribute('aria-label', 'Comic-Seite');
     const text = document.createElement('p'); text.className = 'nur-vorlesen'; text.textContent = String(s.text || '').slice(0, 500);
     const nochmal = document.createElement('button'); nochmal.className = 'nochmal'; nochmal.textContent = '↻ Nochmal'; nochmal.hidden = true;
     nochmal.onclick = e => { e.stopPropagation(); v.currentTime = 0; v.play().catch(() => {}); nochmal.hidden = true; };
     v.addEventListener('ended', () => { nochmal.hidden = false; });
-    seiteBauen([v, text, nochmal]);
+    const seiteEl = seiteBauen([v, text, nochmal]);
+    seiteEl.dataset.kapitel = kapitel;
+    seiteEl.dataset.text = String(s.text || '').slice(0, 1000);
   }
 
   // Schlussseite
@@ -151,8 +243,24 @@ async function laden() {
 
   $('meldung').hidden = true;
   $('buch').hidden = $('leiste').hidden = $('fuss').hidden = false;
+  vorlesenKnopf();
   seiteZeigen(0);
 }
+
+// 🔊 nur zeigen, wenn das Gerät vorlesen kann und das Heft Vorlesetexte hat
+function vorlesenKnopf() {
+  const knopf = $('vorlesen');
+  knopf.hidden = !synth || !seiten.some(el => el.dataset.text);
+  knopf.setAttribute('aria-pressed', String(vorlesenAn));
+  knopf.setAttribute('aria-label', vorlesenAn ? 'Vorlesen aus' : 'Vorlesen an');
+}
+$('vorlesen').onclick = () => {
+  vorlesenAn = !vorlesenAn;
+  try { localStorage.setItem('heft-vorlesen', vorlesenAn ? 'an' : 'aus'); } catch (_) {}
+  vorlesenKnopf();
+  if (vorlesenAn) { stimmeWaehlen(); seiteZeigen(jetzt); } else synth?.cancel();
+};
+if (synth) { stimmeWaehlen(); synth.addEventListener?.('voiceschanged', stimmeWaehlen); }
 
 $('vor').onclick = () => seiteZeigen(jetzt + 1);
 $('zurueck').onclick = () => seiteZeigen(jetzt - 1);

@@ -229,6 +229,7 @@ details[open] summary{margin-bottom:8px;}
             <button class="btn" id="heft-alle-texte-los">Texte übernehmen</button>
           </div>
         </details>
+        <div class="knoepfe"><button class="btn" id="heft-sortieren">↕ Nach Folge sortieren</button></div>
         <div id="heft-seiten" class="gruppe"></div>
         <div class="knoepfe">
           <button class="btn" id="heft-link">🔗 Link kopieren</button>
@@ -989,6 +990,7 @@ function heftAnzeigen() {
       <div class="knoepfe"><button class="btn" data-tun="hoch" aria-label="Nach vorne">↑</button><button class="btn" data-tun="runter" aria-label="Nach hinten">↓</button><button class="btn" data-tun="weg" aria-label="Seite löschen">✕</button></div></div>
       <div class="knoepfe">
         <input class="eingabe" data-feld="kapitel" maxlength="40" placeholder="Folge (z. B. Folge 3)" aria-label="Folge" style="flex:1;min-width:120px;padding:6px 8px;font-size:14px;">
+        <label class="reihe" style="gap:4px;font-size:12px;color:var(--sub);">an Stelle<input class="eingabe" data-feld="stelle" type="number" min="1" inputmode="numeric" aria-label="Seite verschieben an Stelle" style="width:64px;padding:6px 8px;font-size:14px;"></label>
         <label class="btn">Austauschen<input type="file" accept="image/*,video/mp4,video/webm" hidden></label>
       </div>`;
     const vorschau = art === 'bild' ? seite.bild : seite.poster;
@@ -1030,6 +1032,10 @@ function heftAnzeigen() {
       };
       zeile.appendChild(erkennen);
     }
+    const stelle = zeile.querySelector('[data-feld="stelle"]');
+    stelle.value = i + 1;
+    stelle.max = seiten.length;
+    stelle.addEventListener('change', () => heftSeiteNach(i, Number(stelle.value) - 1));
     const kapitel = zeile.querySelector('[data-feld="kapitel"]');
     kapitel.value = seite.kapitel || '';
     kapitel.addEventListener('input', () => { seite.kapitel = kapitel.value.trim(); heftSpaeterSpeichern(); });
@@ -1106,6 +1112,55 @@ async function heftSeiteVerschieben(i, richtung) {
   heftAnzeigen();
   try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); }
 }
+// Seite i direkt an Stelle ziel (0-basiert) verschieben
+async function heftSeiteNach(i, ziel) {
+  const s = heft.daten.seiten;
+  if (!Number.isFinite(ziel)) { heftAnzeigen(); return; }
+  ziel = Math.max(0, Math.min(s.length - 1, Math.round(ziel)));
+  if (ziel === i) { heftAnzeigen(); return; }
+  const [seite] = s.splice(i, 1);
+  s.splice(ziel, 0, seite);
+  heftAnzeigen();
+  heftStatus(`✓ Seite steht jetzt an Stelle ${ziel + 1}.`);
+  try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); }
+}
+
+// Nach Folge sortieren: „Folge 3“ → 3. Seiten ohne Folgen-Nummer (z. B.
+// „Weihnachten“) bleiben hinter der Seite, hinter der sie jetzt stehen.
+// Innerhalb einer Folge nach der Seiten-Nummer aus dem Dateinamen, sonst wie bisher.
+function heftNachFolgeSortieren() {
+  const s = heft.daten.seiten;
+  let letzte = 0;
+  const mitSchluessel = s.map((seite, pos) => {
+    const m = /(\d+)/.exec(seite.kapitel || '');
+    const folge = m ? Number(m[1]) : null;
+    if (folge !== null) letzte = folge;
+    return { seite, pos, folge: folge !== null ? folge : letzte, ohne: folge === null, teil: Number(seite.teil) || 0 };
+  });
+  mitSchluessel.sort((a, b) =>
+    a.folge - b.folge
+    || (a.ohne - b.ohne)                         // Seiten ohne Nummer nach den Seiten dieser Folge
+    || (a.teil && b.teil ? a.teil - b.teil : 0)  // Seite 1, 2 … innerhalb der Folge
+    || a.pos - b.pos);
+  const neu = mitSchluessel.map(x => x.seite);
+  const geaendert = neu.some((x, k) => x !== s[k]);
+  heft.daten.seiten = neu;
+  return geaendert;
+}
+$('heft-sortieren').addEventListener('click', async () => {
+  if (!heft.daten?.seiten.length) return;
+  if (!heft.daten.seiten.some(x => /\d/.test(x.kapitel || ''))) {
+    alert('Keine Seite hat eine Folgen-Nummer. Trag bei den Seiten im Feld „Folge“ z. B. „Folge 3“ ein, dann kann sortiert werden.');
+    return;
+  }
+  if (!confirm('Das ganze Heft nach Folgen sortieren (Folge 1, 2, 3 …)? Seiten ohne Folgen-Nummer bleiben hinter der Seite, hinter der sie jetzt stehen.')) return;
+  const geaendert = heftNachFolgeSortieren();
+  heftAnzeigen();
+  if (!geaendert) { heftStatus('Die Seiten waren schon richtig sortiert.'); return; }
+  heftStatus('✓ Nach Folgen sortiert.');
+  try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); }
+});
+
 async function heftSeiteLoeschen(i) {
   if (!confirm(`Seite ${i + 1} aus dem Heft löschen?`)) return;
   const [seite] = heft.daten.seiten.splice(i, 1);
@@ -1118,6 +1173,7 @@ async function heftSeiteLoeschen(i) {
 
 // ── Fertige Comics und Videos hochladen ──
 // Folge aus dem Dateinamen, z. B. „folge-03-seite-1.png“ → „Folge 3“
+const teilAusName = name => { const m = /seite[-_ ]?0*(\d+)/i.exec(name); return m ? Number(m[1]) : undefined; };
 function kapitelAusName(name) {
   const n = name.toLowerCase();
   const folge = /folge[-_ ]?0*(\d+)/.exec(n);
@@ -1256,7 +1312,7 @@ async function bildSeiteMachen(datei, sid) {
     const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
     const teilung = teilungFinden(c);
     const seite = { id: sid, art: 'bild', bild: `seite-${sid}.jpg`, breite: c.width, hoehe: c.height,
-      kapitel: kapitelAusName(datei.name), bewegung: teilung ? 'nacheinander' : 'zoom', teilung };
+      kapitel: kapitelAusName(datei.name), teil: teilAusName(datei.name), bewegung: teilung ? 'nacheinander' : 'zoom', teilung };
     if ($('heft-ocr').checked) {
       try {
         heftStatus(`${$('heft-status').textContent.replace(/ · Text wird erkannt …$/, '')} · Text wird erkannt …`);
@@ -1299,7 +1355,7 @@ async function videoSeiteMachen(datei, sid) {
     } catch (e) { if (e.hevc) throw e; poster = null; }
     const endung = typ === 'video/webm' ? 'webm' : 'mp4';
     const seite = { id: sid, art: 'video', video: `seite-${sid}.${endung}`, poster: poster ? `seite-${sid}.jpg` : undefined,
-      breite: v.videoWidth || 1080, hoehe: v.videoHeight || 1920, kapitel: kapitelAusName(datei.name), typ, text: '' };
+      breite: v.videoWidth || 1080, hoehe: v.videoHeight || 1920, kapitel: kapitelAusName(datei.name), teil: teilAusName(datei.name), typ, text: '' };
     const dateien = [[seite.video, datei, typ]];
     if (poster) dateien.push([seite.poster, poster, 'image/jpeg']);
     return { seite, dateien };
@@ -1325,6 +1381,7 @@ async function heftDateienHochladen(liste, ersetzen = null) {
         if (ersetzen !== null) {
           const alt = heft.daten.seiten[ersetzen];
           if (alt?.kapitel) seite.kapitel = alt.kapitel;
+          if (alt?.teil && !seite.teil) seite.teil = alt.teil;
           if (alt?.text && !seite.text) seite.text = alt.text; // Vorlesetext bleibt beim Austauschen
           heft.daten.seiten[ersetzen] = seite;
           if (alt) wolke.sb.storage.from(HEFT_BUCKET).remove(seitenDateien(alt).map(n => `hefte/${heft.aktivId}/${n}`)).catch(() => {});

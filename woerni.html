@@ -230,7 +230,7 @@ details[open] summary{margin-bottom:8px;}
             <button class="btn" id="heft-alle-texte-los">Texte übernehmen</button>
           </div>
         </details>
-        <div class="knoepfe"><button class="btn" id="heft-sortieren">↕ Nach Folge sortieren</button></div>
+        <div class="knoepfe"><button class="btn" id="heft-sortieren">↕ Nach Folge sortieren</button><button class="btn" id="heft-alle-erkennen">🔎 Text für alle Seiten ohne Text erkennen</button></div>
         <div id="heft-seiten" class="gruppe"></div>
         <div class="knoepfe">
           <button class="btn" id="heft-link">🔗 Link kopieren</button>
@@ -1019,12 +1019,7 @@ function heftAnzeigen() {
         if (seite.text && !confirm('Den vorhandenen Vorlesetext durch den erkannten ersetzen?')) return;
         erkennen.disabled = true; erkennen.textContent = 'Wird erkannt …';
         try {
-          const antwort = await fetch(heftOeffentlich(`hefte/${heft.aktivId}/${seite.bild}`));
-          if (!antwort.ok) throw new Error('Bild nicht erreichbar');
-          const bitmap = await createImageBitmap(await antwort.blob());
-          const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
-          c.getContext('2d').drawImage(bitmap, 0, 0);
-          const text = await textErkennen(c);
+          const text = await seitenTextErkennen(seite);
           if (!text) { alert('Auf dieser Seite wurden keine Sprechblasen gefunden.'); return; }
           seite.text = text; vorlesen.value = text;
           await heftDatenSpeichern();
@@ -1446,6 +1441,42 @@ $('heft-seite').addEventListener('click', async () => {
     heftStatus(`✓ Seite ${heft.daten.seiten.length} ist im Heft.`);
   } catch (e) { heftFehler(e); }
   finally { heft.laeuft = false; }
+});
+
+// Text einer schon hochgeladenen Bild-Seite erkennen (Bild über die öffentliche Adresse)
+async function seitenTextErkennen(seite) {
+  const antwort = await fetch(heftOeffentlich(`hefte/${heft.aktivId}/${seite.bild}`));
+  if (!antwort.ok) throw new Error('Bild nicht erreichbar');
+  const bitmap = await createImageBitmap(await antwort.blob());
+  const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
+  c.getContext('2d').drawImage(bitmap, 0, 0);
+  return textErkennen(c);
+}
+
+// Alle Bild-Seiten ohne Vorlesetext nacheinander erkennen
+$('heft-alle-erkennen').addEventListener('click', async () => {
+  if (!heft.daten || heft.laeuft) return;
+  const offen = heft.daten.seiten.filter(x => x.art === 'bild' && !(x.text || '').trim());
+  if (!offen.length) { heftStatus('Alle Comic-Seiten haben schon einen Vorlesetext.'); return; }
+  heft.laeuft = true;
+  const knopf = $('heft-alle-erkennen');
+  knopf.disabled = true;
+  let fertig = 0, ohne = 0;
+  try {
+    for (const seite of offen) {
+      const nr = heft.daten.seiten.indexOf(seite) + 1;
+      heftStatus(`Text wird erkannt … Seite ${nr} (${fertig + ohne + 1} von ${offen.length})`);
+      try {
+        const text = await seitenTextErkennen(seite);
+        if (text) { seite.text = text; fertig++; } else ohne++;
+      } catch (e) { console.error(e); ohne++; }
+      if ((fertig + ohne) % 5 === 0) await heftDatenSpeichern().catch(() => {}); // Zwischenstand sichern
+    }
+    await heftDatenSpeichern();
+    heftAnzeigen();
+    heftStatus(`✓ Bei ${fertig} Seite(n) Text erkannt${ohne ? `, bei ${ohne} ging es nicht (keine Sprechblasen gefunden)` : ''}. Bitte kurz drüberlesen.`);
+  } catch (e) { heftFehler(e); }
+  finally { heft.laeuft = false; knopf.disabled = false; }
 });
 
 $('heft-pdf').addEventListener('click', async () => {

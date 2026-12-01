@@ -131,6 +131,7 @@ const SALON_AKTIONEN = [
     website: { titel: 'Du zahlst 90 €, du verschenkst 100 €.', text: 'Unser Weihnachtsangebot: 10 % Rabatt auf alle Gutscheine ab 100 €.' } },
 ];
 // Werkzeug der Website: übernimmt Überschrift, Text und Zeitraum als neues Angebot
+const WEBSITE_VORLAUF = 14;   // Anlässe: auf der Website ab 2 Wochen vor dem Tag sichtbar (im Werkzeug änderbar)
 const WEBSITE_WERKZEUG = 'https://www.greathairday.at/Preise-und-Texte-bearbeiten.html';
 
 const heute = new Date(); heute.setHours(0, 0, 0, 0);
@@ -158,7 +159,7 @@ function eintraege(j) {
   const liste = SAISON_ANLAESSE.map(a => {
     const d = a.datum(j); d.setHours(0, 0, 0, 0);
     return { name: a.name, warum: a.warum, datum: d, vorlauf: a.vorlauf, vorlage: a.id, symbol: a.symbol, schluessel: `${a.id}-${j}`, anlass: a.sprueche ? a.id : null,
-      web: { titel: a.name, von: plusTage(d, -a.vorlauf), bis: d } };
+      web: { titel: a.name, von: plusTage(d, -WEBSITE_VORLAUF), bis: d } };
   });
   SALON_AKTIONEN.forEach((a, i) => {
     const von = new Date(j, a.von[0] - 1, a.von[1]), bis = new Date(j, a.bis[0] - 1, a.bis[1]);
@@ -169,7 +170,7 @@ function eintraege(j) {
     const v = VORLAGEN.find(x => x[0] === t.aktion);
     liste.push({ name: t.titel, datum: new Date(j, t.monat - 1, t.tag), vorlauf: EIGEN_VORLAUF, vorlage: t.aktion || 'eigene',
       symbol: v ? v[2] : 'stern', schluessel: `termin-${t.id}-${j}`, eigen: t.id, jaehrlich: !t.jahr });
-    const e = liste[liste.length - 1]; e.web = { titel: t.titel, von: plusTage(e.datum, -EIGEN_VORLAUF), bis: e.datum };
+    const e = liste[liste.length - 1]; e.web = { titel: t.titel, von: plusTage(e.datum, -WEBSITE_VORLAUF), bis: e.datum };
   });
   return liste.sort((a, b) => a.datum - b.datum);
 }

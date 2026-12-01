@@ -78,7 +78,8 @@ details[open] summary{margin-bottom:8px;}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>
-<script src="heft-pdf.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
+<script src="heft-pdf.js"></script>
+<script src="heft-karussell.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
 </head>
 <body>
 <div class="wrap">
@@ -240,6 +241,17 @@ details[open] summary{margin-bottom:8px;}
           <button class="btn" id="heft-link">🔗 Link kopieren</button>
           <a class="btn" id="heft-ansehen" target="_blank" rel="noopener" style="text-decoration:none;">Heft ansehen</a>
           <button class="btn" id="heft-pdf">📄 Als PDF speichern</button>
+        </div>
+        <div class="gruppe" id="heft-kar">
+          <div class="label">Folge als Instagram-Karussell</div>
+          <div class="feld"><span class="feld-name">Welche Seiten?</span><select class="eingabe" id="heft-kar-folge" aria-label="Folge fürs Karussell"></select></div>
+          <label class="reihe"><input type="checkbox" id="heft-kar-link" checked style="accent-color:var(--gold);width:16px;height:16px;"> Am Ende eine Folie „Ganzes Heft: Link in der Bio“</label>
+          <div class="knoepfe">
+            <button class="btn haupt" id="heft-kar-teilen">📲 Bilder teilen</button>
+            <button class="btn" id="heft-kar-speichern">⬇ Bilder aufs Handy speichern</button>
+          </div>
+          <p class="klein">Die Bilder sind im Format 4:5 (1080 × 1350), mit weißem Rand, damit Instagram nichts abschneidet. Video-Seiten kommen als Standbild. In Instagram: ＋ → Beitrag → „Mehrere auswählen“ und die Bilder der Reihe nach antippen (höchstens 20).</p>
+          <p class="klein">Android: „Bilder aufs Handy speichern“ legt sie in den Ordner „Downloads“. Beim ersten Mal fragt Chrome, ob mehrere Dateien geladen werden dürfen, bitte „Zulassen“.</p>
         </div>
         <p class="hinweis">Öffentlich: Wer den Link hat, kann das Heft lesen. Bitte keine Fotos oder Namen von Kund:innen ohne deren Einverständnis.</p>
       </div>
@@ -985,6 +997,7 @@ function heftAnzeigen() {
   $('heft-titel').value = heft.daten.titel || '';
   $('heft-untertitel').value = heft.daten.untertitel || '';
   $('heft-ansehen').href = heftLink(heft.aktivId);
+  heftKarFolgenAnzeigen();
   const liste = $('heft-seiten');
   liste.innerHTML = '';
   const seiten = heft.daten.seiten;
@@ -1064,6 +1077,7 @@ function heftAnzeigen() {
 async function heftWaehlen(id) {
   heft.aktivId = id || null;
   heft.daten = null;
+  delete $('heft-kar-folge').dataset.gewaehlt; // neues Heft: wieder die neueste Folge vorschlagen
   if (id) {
     try {
       const { data, error } = await wolke.sb.storage.from(HEFT_BUCKET).download(`hefte/${id}/heft.json`);
@@ -1502,6 +1516,57 @@ $('heft-pdf').addEventListener('click', async () => {
   } catch (e) { console.error(e); heftStatus(e.message || 'Das PDF konnte nicht erstellt werden.', true); }
   finally { knopf.disabled = false; }
 });
+
+// ── Folge als Instagram-Karussell (heft-karussell.js) ──
+const KAR_GANZ = '', KAR_OHNE = '\u0000ohne';
+function heftKarFolgenAnzeigen() {
+  const wahl = $('heft-kar-folge'), vorher = wahl.value;
+  const seiten = heft.daten?.seiten || [];
+  const folgen = [...new Set(seiten.map(s => (s.kapitel || '').trim()).filter(Boolean))];
+  wahl.innerHTML = '';
+  const anzahl = n => n === 1 ? '1 Seite' : `${n} Seiten`;
+  for (const f of folgen) wahl.appendChild(new Option(`${f} (${anzahl(seiten.filter(s => (s.kapitel || '').trim() === f).length)})`, f));
+  if (folgen.length && seiten.some(s => !(s.kapitel || '').trim())) wahl.appendChild(new Option('Seiten ohne Folge', KAR_OHNE));
+  wahl.appendChild(new Option(`Ganzes Heft (${anzahl(seiten.length)})`, KAR_GANZ));
+  // Gewählte Folge behalten, sonst die neueste Folge vorschlagen
+  wahl.value = wahl.dataset.gewaehlt && [...wahl.options].some(o => o.value === vorher) ? vorher : (folgen.at(-1) ?? KAR_GANZ);
+  $('heft-kar').hidden = !seiten.length;
+}
+async function heftKarussell(direkt) {
+  if (!heft.daten?.seiten.length || heft.laeuft) return;
+  const folge = $('heft-kar-folge').value;
+  const seiten = heft.daten.seiten.filter(s => folge === KAR_GANZ ? true : folge === KAR_OHNE ? !(s.kapitel || '').trim() : (s.kapitel || '').trim() === folge);
+  const linkFolie = $('heft-kar-link').checked;
+  const platz = HeftKarussell.MAX - (linkFolie ? 1 : 0);
+  if (seiten.length > platz && !confirm(`Das sind ${seiten.length} Seiten. Instagram nimmt höchstens ${HeftKarussell.MAX} Bilder pro Beitrag, deshalb kommen nur die ersten ${platz}${linkFolie ? ' und die Link-Folie' : ''} ins Karussell. Weiter?`)) return;
+  const knoepfe = [$('heft-kar-teilen'), $('heft-kar-speichern')];
+  knoepfe.forEach(k => { k.disabled = true; });
+  heft.laeuft = true;
+  try {
+    const { dateien, ohneBild } = await HeftKarussell.erstellen({
+      titel: heft.daten.titel, folge: folge === KAR_GANZ || folge === KAR_OHNE ? '' : folge, seiten, linkFolie,
+      bildUrl: name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`),
+      fortschritt: (n, gesamt) => heftStatus(`Karussell wird erstellt … Bild ${n} von ${gesamt}`)
+    });
+    const hinweis = ohneBild ? ` ${ohneBild} Seite(n) ohne Vorschaubild wurden ausgelassen.` : '';
+    if (!direkt && navigator.canShare && navigator.canShare({ files: dateien })) {
+      await navigator.share({ files: dateien, title: heft.daten.titel });
+      heftStatus(`✓ ${dateien.length} Bilder geteilt.${hinweis}`, !!ohneBild);
+    } else {
+      await HeftKarussell.herunterladen(dateien);
+      heftStatus(`✓ ${dateien.length} Bilder gespeichert (Ordner „Downloads“). In Instagram findest du sie in der Galerie.${hinweis}`, !!ohneBild);
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') heftStatus('');
+    else { console.error(e); heftStatus(e?.message || 'Das Karussell konnte nicht erstellt werden.', true); }
+  } finally {
+    heft.laeuft = false;
+    knoepfe.forEach(k => { k.disabled = false; });
+  }
+}
+$('heft-kar-folge').addEventListener('change', e => { e.target.dataset.gewaehlt = '1'; });
+$('heft-kar-teilen').addEventListener('click', () => heftKarussell(false));
+$('heft-kar-speichern').addEventListener('click', () => heftKarussell(true));
 
 $('heft-link').addEventListener('click', async e => {
   if (!heft.aktivId) return;

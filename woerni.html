@@ -217,8 +217,11 @@ details[open] summary{margin-bottom:8px;}
       <div id="heft-details" class="gruppe" hidden>
         <label class="feld"><span class="feld-name">Titel (steht auf dem Umschlag)</span><input class="eingabe" id="heft-titel" maxlength="60"></label>
         <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
-        <label class="btn haupt" for="heft-dateien" id="heft-dateien-knopf">＋ Fertige Comics oder Videos hochladen</label>
-        <input type="file" id="heft-dateien" accept="image/*,video/mp4,video/webm" multiple hidden>
+        <label class="btn haupt heft-hochladen" for="heft-dateien">📷 Comics aus der Galerie hochladen</label>
+        <input type="file" id="heft-dateien" accept="image/*" multiple hidden>
+        <label class="btn heft-hochladen" for="heft-dateien-alle">📁 Aus Dateien oder Videos hochladen</label>
+        <input type="file" id="heft-dateien-alle" multiple hidden>
+        <p class="klein">Öffnet sich Google Fotos? Unter „Sammlungen“ (oder „Alben“) sind die Ordner auf dem Handy, zum Beispiel Kamera, Download und WhatsApp. Videos (MP4) und Bilder aus „Downloads“ gehen über „Aus Dateien oder Videos“.</p>
         <label class="reihe"><input type="checkbox" id="heft-ocr" checked style="accent-color:var(--gold);width:16px;height:16px;"> Text der Sprechblasen automatisch erkennen (für das Vorlesen)</label>
         <p class="klein">Mehrere auf einmal gehen. Sie kommen in der Reihenfolge der Dateinamen ins Heft (folge-01-seite-1, folge-01-seite-2 …), die Folge wird aus dem Namen übernommen. Comic-Seiten mit zwei Bildern übereinander werden beim Lesen nacheinander aufgedeckt.</p>
         <button class="btn" id="heft-seite">📖 Szene von oben als neue Seite ins Heft</button>
@@ -994,7 +997,7 @@ function heftAnzeigen() {
       <div class="knoepfe">
         <input class="eingabe" data-feld="kapitel" maxlength="40" placeholder="Folge (z. B. Folge 3)" aria-label="Folge" style="flex:1;min-width:120px;padding:6px 8px;font-size:14px;">
         <label class="reihe" style="gap:4px;font-size:12px;color:var(--sub);">an Stelle<input class="eingabe" data-feld="stelle" type="number" min="1" inputmode="numeric" aria-label="Seite verschieben an Stelle" style="width:64px;padding:6px 8px;font-size:14px;"></label>
-        <label class="btn">Austauschen<input type="file" accept="image/*,video/mp4,video/webm" hidden></label>
+        <label class="btn">Austauschen<input type="file" accept="image/*" hidden></label>
       </div>`;
     const vorschau = art === 'bild' ? seite.bild : seite.poster;
     if (vorschau) zeile.querySelector('img').src = heftOeffentlich(`hefte/${heft.aktivId}/${vorschau}`);
@@ -1364,7 +1367,7 @@ async function videoSeiteMachen(datei, sid) {
 async function heftDateienHochladen(liste, ersetzen = null) {
   if (!heft.daten || heft.laeuft) return;
   heft.laeuft = true;
-  $('heft-dateien-knopf').classList.add('aus');
+  document.querySelectorAll('.heft-hochladen').forEach(k => k.classList.add('aus'));
   const sortiert = [...liste].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   const fehler = [];
   let fertig = 0;
@@ -1395,7 +1398,7 @@ async function heftDateienHochladen(liste, ersetzen = null) {
   } catch (e) { heftFehler(e); }
   finally {
     heft.laeuft = false;
-    $('heft-dateien-knopf').classList.remove('aus');
+    document.querySelectorAll('.heft-hochladen').forEach(k => k.classList.remove('aus'));
   }
   heftAnzeigen();
   if (fehler.length) heftStatus(`${fertig} hochgeladen. Nicht geklappt: ${fehler.join(' ')}`, true);
@@ -1413,11 +1416,15 @@ $('heft-alle-texte-los').addEventListener('click', async () => {
   try { await heftDatenSpeichern(); heftStatus(`✓ ${n} Vorlesetexte übernommen.`); } catch (e) { heftFehler(e); }
 });
 
-$('heft-dateien').addEventListener('change', async e => {
-  const dateien = [...e.target.files];
-  e.target.value = '';
-  if (dateien.length) await heftDateienHochladen(dateien);
-});
+// Zwei Knöpfe: nur "image/*" öffnet auf Android die Galerie (Foto-Auswahl).
+// Eine Mischung mit bestimmten Videoarten öffnet dort nur die Dateiauswahl.
+for (const id of ['heft-dateien', 'heft-dateien-alle']) {
+  $(id).addEventListener('change', async e => {
+    const dateien = [...e.target.files];
+    e.target.value = '';
+    if (dateien.length) await heftDateienHochladen(dateien);
+  });
+}
 
 $('heft-seite').addEventListener('click', async () => {
   if (!heft.daten || heft.laeuft) return;

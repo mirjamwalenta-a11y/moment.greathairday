@@ -11,11 +11,17 @@
 // geladen: deshalb hier alles prüfen und kürzen, Bild-Dateinamen nur im
 // festen Muster zulassen.
 window.HeftGestaltung = (() => {
+  // Weiche, cremige Pastelltöne; Schrift dunkel, Linien und Knopf in Moment-Gold
+  const pastell = (name, flaeche) => ({ name, flaeche, tinte: '#1C1B19', grau: '#4F4B45', gold: '#8A7346', knopf: '#8A7346', knopfText: '#FFFFFF' });
   const FARBEN = {
-    creme:  { name: 'Creme',      flaeche: '#F5F0EA', tinte: '#1C1B19', grau: '#5B5750', gold: '#8A7346', knopf: '#8A7346', knopfText: '#FFFFFF' },
-    gelb:   { name: 'Gold',       flaeche: '#FFD23F', tinte: '#1C1B19', grau: '#3A352A', gold: '#1C1B19', knopf: '#1C1B19', knopfText: '#FFFFFF' },
-    weiss:  { name: 'Weiß',       flaeche: '#FFFFFF', tinte: '#1C1B19', grau: '#5B5750', gold: '#8A7346', knopf: '#8A7346', knopfText: '#FFFFFF' },
-    dunkel: { name: 'Dunkel',     flaeche: '#1C1B19', tinte: '#FCFAF5', grau: '#D9D2C3', gold: '#C9A96A', knopf: '#C9A96A', knopfText: '#1C1B19' }
+    creme:      pastell('Creme', '#F5F0EA'),
+    vanille:    pastell('Vanille', '#F6EDD6'),
+    rose:       pastell('Rosé', '#F4E2DC'),
+    pfirsich:   pastell('Pfirsich', '#F8E6D8'),
+    salbei:     pastell('Salbei', '#E4EADC'),
+    himmelblau: pastell('Himmelblau', '#E2EAF0'),
+    lavendel:   pastell('Lavendel', '#EAE4F0'),
+    weiss:      pastell('Weiß', '#FFFFFF')
   };
   const STANDARD = { oben: 'A Great Hair Day', schlussTitel: 'Fortsetzung folgt …' };
   const BILD = /^(umschlag|schluss)-[a-z0-9]{8}\.jpg$/;

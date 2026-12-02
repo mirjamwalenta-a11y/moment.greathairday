@@ -27,6 +27,16 @@ header{text-align:center;padding:6px 0 2px;}
 .wordmark span{color:var(--gold);}
 .rule{width:64px;height:2px;background:var(--gold);margin:12px auto;}
 .intro{font-size:14px;color:var(--sub);line-height:1.5;}
+/* Einfache Ansicht „Comic-Karussell“ (woerni.html?ansicht=karussell): nur Heft, Folge, Speichern */
+.nur-modus{display:none;}
+body.nur-karussell .nur-modus{display:block;}
+body.nur-karussell .buehne, body.nur-karussell #ausrichten-hinweis, body.nur-karussell header .intro,
+body.nur-karussell .wrap > section.card:not(#heft-karte), body.nur-karussell #video-teil, body.nur-karussell .wrap > .fuss,
+body.nur-karussell .nicht-im-modus, body.nur-karussell #heft-details > :not(#heft-kar){display:none;}
+body.nur-karussell #heft-kar > .label{font-size:13px;}
+.schritt{font:600 15px var(--sans);color:var(--ink);margin-top:4px;}
+.schritt b{display:inline-block;width:24px;height:24px;line-height:24px;border-radius:50%;background:var(--gold);color:#fff;text-align:center;font-size:13px;margin-right:6px;}
+ol.anleitung{margin:0;padding-left:20px;font-size:14px;line-height:1.6;color:var(--ink);}
 .label{font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--gold);}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;display:flex;flex-direction:column;gap:10px;}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;font:600 13px var(--sans);color:var(--ink);cursor:pointer;text-align:center;}
@@ -209,12 +219,14 @@ details[open] summary{margin-bottom:8px;}
   </section>
 
   <section class="card" id="heft-karte">
-    <div class="label">5 · Comic-Heft</div>
-    <p class="klein">Aus deinen Comic-Szenen ein Heft zum Durchblättern machen, für alle über einen Link (z. B. in der Instagram-Bio). Jede Seite bewegt sich: Die Sprechblasen erscheinen nacheinander, Wörni blinzelt und wechselt die Haltung.</p>
+    <div class="label nicht-im-modus">5 · Comic-Heft</div>
+    <p class="klein nicht-im-modus">Aus deinen Comic-Szenen ein Heft zum Durchblättern machen, für alle über einen Link (z. B. in der Instagram-Bio). Jede Seite bewegt sich: Die Sprechblasen erscheinen nacheinander, Wörni blinzelt und wechselt die Haltung.</p>
     <p class="hinweis warnung" id="heft-login" hidden>Für das Heft musst du in Moment angemeldet sein. <a href="index.html" style="color:inherit;font-weight:600;">Zur Anmeldung</a></p>
     <div id="heft-bereich" class="gruppe" hidden>
+      <div class="schritt nur-modus"><b>1</b>Heft wählen</div>
       <div class="feld"><span class="feld-name">Heft</span><select class="eingabe" id="heft-wahl" aria-label="Heft"></select></div>
-      <div class="knoepfe"><button class="btn" id="heft-neu">＋ Neues Heft</button></div>
+      <div class="knoepfe nicht-im-modus"><button class="btn" id="heft-neu">＋ Neues Heft</button></div>
+      <p class="hinweis warnung" id="heft-kar-leer" hidden>In diesem Heft sind noch keine Comic-Seiten. Wähl oben ein anderes Heft, oder <a href="woerni.html#heft-karte" style="color:inherit;font-weight:600;">lade zuerst die Comic-Seiten hoch</a>.</p>
       <div id="heft-details" class="gruppe" hidden>
         <label class="feld"><span class="feld-name">Titel (steht auf dem Umschlag)</span><input class="eingabe" id="heft-titel" maxlength="60"></label>
         <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
@@ -243,21 +255,31 @@ details[open] summary{margin-bottom:8px;}
           <button class="btn" id="heft-pdf">📄 Als PDF speichern</button>
         </div>
         <div class="gruppe" id="heft-kar">
-          <div class="label">Folge als Instagram-Karussell</div>
+          <div class="label nicht-im-modus">Folge als Instagram-Karussell</div>
+          <div class="schritt nur-modus"><b>2</b>Folge wählen</div>
           <div class="feld"><span class="feld-name">Welche Seiten?</span><select class="eingabe" id="heft-kar-folge" aria-label="Folge fürs Karussell"></select></div>
           <label class="reihe"><input type="checkbox" id="heft-kar-umschlag" checked style="accent-color:var(--gold);width:16px;height:16px;"> Vorne der Umschlag (Titel, Untertitel, Folge)</label>
           <label class="reihe"><input type="checkbox" id="heft-kar-fortsetzung" checked style="accent-color:var(--gold);width:16px;height:16px;"> Danach „Fortsetzung folgt …“</label>
           <label class="reihe"><input type="checkbox" id="heft-kar-link" checked style="accent-color:var(--gold);width:16px;height:16px;"> Am Ende eine Folie „Ganzes Heft: Link in der Bio“</label>
+          <div class="schritt nur-modus"><b>3</b>Bilder aufs Handy holen</div>
           <div class="knoepfe">
             <button class="btn haupt" id="heft-kar-teilen">📲 Bilder teilen</button>
             <button class="btn" id="heft-kar-speichern">⬇ Bilder aufs Handy speichern</button>
           </div>
-          <p class="klein">Die Bilder sind im Format 4:5 (1080 × 1350), mit weißem Rand, damit Instagram nichts abschneidet. Video-Seiten kommen als Standbild. Umschlag und „Fortsetzung folgt …“ sehen aus wie im PDF. In Instagram: ＋ → Beitrag → „Mehrere auswählen“ und die Bilder der Reihe nach antippen (höchstens 20).</p>
+          <div class="schritt nur-modus"><b>4</b>In Instagram posten</div>
+          <ol class="anleitung nur-modus">
+            <li>Instagram öffnen, unten auf <b>＋</b> tippen, <b>Beitrag</b> wählen.</li>
+            <li>Auf das Symbol mit den <b>zwei Quadraten</b> tippen („Mehrere auswählen“).</li>
+            <li>Die Bilder <b>der Reihe nach</b> antippen: zuerst den Umschlag, zuletzt die Link-Folie.</li>
+            <li><b>Weiter</b>, Text einfügen, <b>Teilen</b>.</li>
+          </ol>
+          <p class="klein nicht-im-modus">Die Bilder sind im Format 4:5 (1080 × 1350), mit weißem Rand, damit Instagram nichts abschneidet. Video-Seiten kommen als Standbild. Umschlag und „Fortsetzung folgt …“ sehen aus wie im PDF. In Instagram: ＋ → Beitrag → „Mehrere auswählen“ und die Bilder der Reihe nach antippen (höchstens 20).</p>
           <p class="klein">Android: „Bilder aufs Handy speichern“ legt sie in den Ordner „Downloads“. Beim ersten Mal fragt Chrome, ob mehrere Dateien geladen werden dürfen, bitte „Zulassen“.</p>
         </div>
         <p class="hinweis">Öffentlich: Wer den Link hat, kann das Heft lesen. Bitte keine Fotos oder Namen von Kund:innen ohne deren Einverständnis.</p>
       </div>
       <p class="klein" id="heft-status"></p>
+      <a class="btn nur-modus" href="woerni.html#heft-karte" style="text-decoration:none;">Comic-Seiten hochladen oder bearbeiten →</a>
     </div>
   </section>
 
@@ -995,11 +1017,11 @@ function heftAnzeigen() {
   if (!heft.liste.length) wahl.appendChild(new Option('Noch kein Heft', ''));
   for (const h of heft.liste) { const o = new Option(h.titel || 'Ohne Titel', h.id); o.selected = h.id === heft.aktivId; wahl.appendChild(o); }
   $('heft-details').hidden = !heft.daten;
+  heftKarFolgenAnzeigen();
   if (!heft.daten) return;
   $('heft-titel').value = heft.daten.titel || '';
   $('heft-untertitel').value = heft.daten.untertitel || '';
   $('heft-ansehen').href = heftLink(heft.aktivId);
-  heftKarFolgenAnzeigen();
   const liste = $('heft-seiten');
   liste.innerHTML = '';
   const seiten = heft.daten.seiten;
@@ -1521,6 +1543,13 @@ $('heft-pdf').addEventListener('click', async () => {
 
 // ── Folge als Instagram-Karussell (heft-karussell.js) ──
 const KAR_GANZ = '', KAR_OHNE = '\u0000ohne';
+// Einfache Ansicht von der Kachel „Comic-Karussell“ in Moment
+const NUR_KARUSSELL = new URLSearchParams(location.search).get('ansicht') === 'karussell';
+if (NUR_KARUSSELL) {
+  document.body.classList.add('nur-karussell');
+  document.title = 'Comic-Karussell — A great hair day';
+  document.querySelector('.wordmark').innerHTML = 'Comic-<span>Karussell</span>';
+}
 function heftKarFolgenAnzeigen() {
   const wahl = $('heft-kar-folge'), vorher = wahl.value;
   const seiten = heft.daten?.seiten || [];
@@ -1533,6 +1562,7 @@ function heftKarFolgenAnzeigen() {
   // Gewählte Folge behalten, sonst die neueste Folge vorschlagen
   wahl.value = wahl.dataset.gewaehlt && [...wahl.options].some(o => o.value === vorher) ? vorher : (folgen.at(-1) ?? KAR_GANZ);
   $('heft-kar').hidden = !seiten.length;
+  $('heft-kar-leer').hidden = !NUR_KARUSSELL || !heft.aktivId || !!seiten.length;
 }
 async function heftKarussell(direkt) {
   if (!heft.daten?.seiten.length || heft.laeuft) return;

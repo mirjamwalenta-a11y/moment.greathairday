@@ -233,7 +233,14 @@ details[open] summary{margin-bottom:8px;}
       <div class="schritt nur-modus"><b>1</b>Heft wählen</div>
       <div class="feld"><span class="feld-name">Heft</span><select class="eingabe" id="heft-wahl" aria-label="Heft"></select></div>
       <div class="knoepfe nicht-im-modus"><button class="btn" id="heft-neu">＋ Neues Heft</button></div>
-      <p class="hinweis warnung" id="heft-kar-leer" hidden>In diesem Heft sind noch keine Comic-Seiten. Wähl oben ein anderes Heft, oder <a href="woerni.html#heft-karte" style="color:inherit;font-weight:600;">lade zuerst die Comic-Seiten hoch</a>.</p>
+      <p class="hinweis" id="heft-kar-leer" hidden>In diesem Heft sind noch keine Comic-Seiten. Lade unten bei Schritt 2 die erste Folge hoch.</p>
+      <div class="gruppe nur-modus" id="heft-kar-neu" hidden>
+        <div class="schritt"><b>2</b>Neue Folge hochladen <span style="font-weight:400;color:var(--sub);font-size:13px;">(nur wenn sie noch nicht im Heft ist)</span></div>
+        <label class="feld"><span class="feld-name">Name der Folge</span><input class="eingabe" id="heft-kar-neue-folge" maxlength="40" placeholder="z. B. Folge 3"></label>
+        <label class="btn haupt heft-hochladen" for="heft-kar-dateien" style="display:block;">📷 Comic-Seiten aus der Galerie wählen</label>
+        <input type="file" id="heft-kar-dateien" accept="image/*" multiple hidden>
+        <p class="klein">Alle Seiten der Folge auf einmal antippen. Sie kommen hinten ins Heft und bekommen den Namen der Folge.</p>
+      </div>
       <div id="heft-details" class="gruppe" hidden>
         <label class="feld"><span class="feld-name">Titel (steht auf dem Umschlag)</span><input class="eingabe" id="heft-titel" maxlength="60"></label>
         <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
@@ -282,17 +289,17 @@ details[open] summary{margin-bottom:8px;}
         </div>
         <div class="gruppe" id="heft-kar">
           <div class="label nicht-im-modus">Folge als Instagram-Karussell</div>
-          <div class="schritt nur-modus"><b>2</b>Folge wählen</div>
+          <div class="schritt nur-modus"><b>3</b>Folge wählen</div>
           <div class="feld"><span class="feld-name">Welche Seiten?</span><select class="eingabe" id="heft-kar-folge" aria-label="Folge fürs Karussell"></select></div>
           <label class="reihe"><input type="checkbox" id="heft-kar-umschlag" checked style="accent-color:var(--gold);width:16px;height:16px;"> Vorne der Umschlag (Titel, Untertitel, Folge)</label>
           <label class="reihe"><input type="checkbox" id="heft-kar-fortsetzung" checked style="accent-color:var(--gold);width:16px;height:16px;"> Danach „Fortsetzung folgt …“</label>
           <label class="reihe"><input type="checkbox" id="heft-kar-link" checked style="accent-color:var(--gold);width:16px;height:16px;"> Am Ende eine Folie „Ganzes Heft: Link in der Bio“</label>
-          <div class="schritt nur-modus"><b>3</b>Bilder aufs Handy holen</div>
+          <div class="schritt nur-modus"><b>4</b>Bilder aufs Handy holen</div>
           <div class="knoepfe">
             <button class="btn haupt" id="heft-kar-teilen">📲 Bilder teilen</button>
             <button class="btn" id="heft-kar-speichern">⬇ Bilder aufs Handy speichern</button>
           </div>
-          <div class="schritt nur-modus"><b>4</b>In Instagram posten</div>
+          <div class="schritt nur-modus"><b>5</b>In Instagram posten</div>
           <ol class="anleitung nur-modus">
             <li>Instagram öffnen, unten auf <b>＋</b> tippen, <b>Beitrag</b> wählen.</li>
             <li>Auf das Symbol mit den <b>zwei Quadraten</b> tippen („Mehrere auswählen“).</li>
@@ -1431,7 +1438,7 @@ async function videoSeiteMachen(datei, sid) {
 }
 
 // dateien hochladen; ersetzen = Seiten-Nummer, die ausgetauscht wird (sonst anhängen)
-async function heftDateienHochladen(liste, ersetzen = null) {
+async function heftDateienHochladen(liste, ersetzen = null, kapitelVorgabe = '') {
   if (!heft.daten || heft.laeuft) return;
   heft.laeuft = true;
   document.querySelectorAll('.heft-hochladen').forEach(k => k.classList.add('aus'));
@@ -1453,7 +1460,10 @@ async function heftDateienHochladen(liste, ersetzen = null) {
           if (alt?.text && !seite.text) seite.text = alt.text; // Vorlesetext bleibt beim Austauschen
           heft.daten.seiten[ersetzen] = seite;
           if (alt) wolke.sb.storage.from(HEFT_BUCKET).remove(seitenDateien(alt).map(n => `hefte/${heft.aktivId}/${n}`)).catch(() => {});
-        } else heft.daten.seiten.push(seite);
+        } else {
+          if (kapitelVorgabe) seite.kapitel = kapitelVorgabe;
+          heft.daten.seiten.push(seite);
+        }
         fertig++;
         if (fertig % 5 === 0) await heftDatenSpeichern(); // Zwischenstand sichern
       } catch (e) {
@@ -1713,6 +1723,11 @@ function heftKarFolgenAnzeigen() {
   wahl.value = wahl.dataset.gewaehlt && [...wahl.options].some(o => o.value === vorher) ? vorher : (folgen.at(-1) ?? KAR_GANZ);
   $('heft-kar').hidden = !seiten.length;
   $('heft-kar-leer').hidden = !NUR_KARUSSELL || !heft.aktivId || !!seiten.length;
+  $('heft-kar-neu').hidden = !heft.daten;
+  // Vorschlag für die nächste Folge: höchste Folgen-Nummer + 1
+  const hoechste = Math.max(0, ...seiten.map(x => Number(/folge\s*0*(\d+)/i.exec(x.kapitel || '')?.[1] || 0)));
+  $('heft-kar-neue-folge').placeholder = `z. B. Folge ${hoechste + 1}`;
+  if (!$('heft-kar-neue-folge').dataset.getippt) $('heft-kar-neue-folge').value = `Folge ${hoechste + 1}`;
 }
 async function heftKarussell(direkt) {
   if (!heft.daten?.seiten.length || heft.laeuft) return;
@@ -1749,6 +1764,21 @@ async function heftKarussell(direkt) {
   }
 }
 $('heft-kar-folge').addEventListener('change', e => { e.target.dataset.gewaehlt = '1'; });
+$('heft-kar-neue-folge').addEventListener('input', e => { e.target.dataset.getippt = '1'; });
+$('heft-kar-dateien').addEventListener('change', async e => {
+  const dateien = [...e.target.files];
+  e.target.value = '';
+  const folge = $('heft-kar-neue-folge').value.trim().slice(0, 40);
+  if (!dateien.length || !heft.daten) return;
+  if (!folge) { alert('Bitte zuerst den Namen der Folge eintragen, z. B. „Folge 3“.'); return; }
+  await heftDateienHochladen(dateien, null, folge);
+  // Die neue Folge gleich fürs Karussell auswählen
+  delete $('heft-kar-neue-folge').dataset.getippt;
+  const wahl = $('heft-kar-folge');
+  if ([...wahl.options].some(o => o.value === folge)) { wahl.value = folge; wahl.dataset.gewaehlt = '1'; }
+  heftKarFolgenAnzeigen();
+  if (wahl.value === folge) wahl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 $('heft-kar-teilen').addEventListener('click', () => heftKarussell(false));
 $('heft-kar-speichern').addEventListener('click', () => heftKarussell(true));
 

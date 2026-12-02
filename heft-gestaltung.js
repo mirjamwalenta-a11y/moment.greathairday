@@ -13,7 +13,7 @@
 window.HeftGestaltung = (() => {
   const FARBEN = {
     creme:  { name: 'Creme',      flaeche: '#F5F0EA', tinte: '#1C1B19', grau: '#5B5750', gold: '#8A7346', knopf: '#8A7346', knopfText: '#FFFFFF' },
-    gelb:   { name: 'Comic-Gelb', flaeche: '#F7D046', tinte: '#1C1B19', grau: '#3A352A', gold: '#1C1B19', knopf: '#1C1B19', knopfText: '#FFFFFF' },
+    gelb:   { name: 'Gold',       flaeche: '#FFD23F', tinte: '#1C1B19', grau: '#3A352A', gold: '#1C1B19', knopf: '#1C1B19', knopfText: '#FFFFFF' },
     weiss:  { name: 'Weiß',       flaeche: '#FFFFFF', tinte: '#1C1B19', grau: '#5B5750', gold: '#8A7346', knopf: '#8A7346', knopfText: '#FFFFFF' },
     dunkel: { name: 'Dunkel',     flaeche: '#1C1B19', tinte: '#FCFAF5', grau: '#D9D2C3', gold: '#C9A96A', knopf: '#C9A96A', knopfText: '#1C1B19' }
   };

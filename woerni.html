@@ -1028,7 +1028,10 @@ async function heftDatenSpeichern() {
 let heftSpeicherTimer = null;
 function heftSpaeterSpeichern() {
   clearTimeout(heftSpeicherTimer);
-  heftSpeicherTimer = setTimeout(async () => { try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); } }, 1200);
+  heftSpeicherTimer = setTimeout(async () => {
+    try { await heftDatenSpeichern(); } catch (e) { heftFehler(e); }
+    finally { heftSpeicherTimer = null; }
+  }, 1200);
 }
 function heftFehler(e) {
   console.error(e);
@@ -1132,17 +1135,51 @@ function heftAnzeigen() {
   heftStatus(seiten.length ? `${seiten.length} Seite(n). Das Heft ist über den Link für alle lesbar.` : 'Noch keine Seite. Lade fertige Comics hoch oder mach oben eine Comic-Szene.');
 }
 
+// heft.json frisch holen (öffentliche Adresse, am Zwischenspeicher vorbei).
+// So sieht jeder Tab sofort, was in einem anderen Tab geändert wurde.
+async function heftDatenLaden(id) {
+  let d;
+  try {
+    const antwort = await fetch(heftOeffentlich(`hefte/${id}/heft.json`) + '?v=' + Date.now(), { cache: 'no-store' });
+    if (!antwort.ok) throw new Error('HTTP ' + antwort.status);
+    d = await antwort.json();
+  } catch (_) {
+    const { data, error } = await wolke.sb.storage.from(HEFT_BUCKET).download(`hefte/${id}/heft.json`);
+    if (error) throw error;
+    d = JSON.parse(await data.text());
+  }
+  return { titel: String(d.titel || ''), untertitel: String(d.untertitel || ''), seiten: Array.isArray(d.seiten) ? d.seiten : [],
+    ...(d.gestaltung && typeof d.gestaltung === 'object' ? { gestaltung: d.gestaltung } : {}) };
+}
+
+// Beim Zurückkommen in den Tab (und vor dem Karussell) den neuesten Stand holen,
+// aber nur, wenn hier nichts Ungespeichertes wartet.
+async function heftAuffrischen() {
+  if (!wolke.uid || !heft.aktivId || heft.laeuft || heftSpeicherTimer) return;
+  try {
+    const blob = await wolkeHolen(`${wolke.uid}/hefte.json`);
+    if (blob) {
+      const d = JSON.parse(await blob.text());
+      const liste = (Array.isArray(d.hefte) ? d.hefte : []).filter(h => h && /^h[a-z0-9]{8}$/.test(h.id));
+      if (liste.length) heft.liste = liste;
+    }
+    const id = heft.aktivId, neu = await heftDatenLaden(id);
+    if (heft.aktivId !== id || heft.laeuft || heftSpeicherTimer) return; // inzwischen anderes Heft oder Änderung hier
+    const eintrag = heft.liste.find(h => h.id === id);
+    if (eintrag) eintrag.titel = neu.titel;
+    if (JSON.stringify(neu) !== JSON.stringify(heft.daten)) { heft.daten = neu; heftAnzeigen(); }
+    else { const o = [...$('heft-wahl').options].find(x => x.value === id); if (o) o.textContent = neu.titel || 'Ohne Titel'; }
+  } catch (e) { console.error(e); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') heftAuffrischen(); });
+
 async function heftWaehlen(id) {
   heft.aktivId = id || null;
   heft.daten = null;
   delete $('heft-kar-folge').dataset.gewaehlt; // neues Heft: wieder die neueste Folge vorschlagen
   if (id) {
     try {
-      const { data, error } = await wolke.sb.storage.from(HEFT_BUCKET).download(`hefte/${id}/heft.json`);
-      if (error) throw error;
-      const d = JSON.parse(await data.text());
-      heft.daten = { titel: String(d.titel || ''), untertitel: String(d.untertitel || ''), seiten: Array.isArray(d.seiten) ? d.seiten : [],
-        ...(d.gestaltung && typeof d.gestaltung === 'object' ? { gestaltung: d.gestaltung } : {}) };
+      heft.daten = await heftDatenLaden(id);
     } catch (e) { heftFehler(e); }
   }
   heftAnzeigen();
@@ -1731,6 +1768,8 @@ function heftKarFolgenAnzeigen() {
 }
 async function heftKarussell(direkt) {
   if (!heft.daten?.seiten.length || heft.laeuft) return;
+  await heftAuffrischen(); // Titel/Gestaltung aus einem anderen Tab übernehmen
+  if (!heft.daten?.seiten.length) return;
   const folge = $('heft-kar-folge').value;
   const seiten = heft.daten.seiten.filter(s => folge === KAR_GANZ ? true : folge === KAR_OHNE ? !(s.kapitel || '').trim() : (s.kapitel || '').trim() === folge);
   const linkFolie = $('heft-kar-link').checked, umschlag = $('heft-kar-umschlag').checked, fortsetzung = $('heft-kar-fortsetzung').checked;
@@ -1764,6 +1803,11 @@ async function heftKarussell(direkt) {
   }
 }
 $('heft-kar-folge').addEventListener('change', e => { e.target.dataset.gewaehlt = '1'; });
+// Häkchen für Umschlag / Fortsetzung / Link-Folie auf diesem Gerät merken
+for (const id of ['heft-kar-umschlag', 'heft-kar-fortsetzung', 'heft-kar-link']) {
+  try { const w = localStorage.getItem('moment-' + id); if (w !== null) $(id).checked = w === '1'; } catch (_) {}
+  $(id).addEventListener('change', e => { try { localStorage.setItem('moment-' + id, e.target.checked ? '1' : '0'); } catch (_) {} });
+}
 $('heft-kar-neue-folge').addEventListener('input', e => { e.target.dataset.getippt = '1'; });
 $('heft-kar-dateien').addEventListener('change', async e => {
   const dateien = [...e.target.files];

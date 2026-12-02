@@ -306,7 +306,7 @@ details[open] summary{margin-bottom:8px;}
             <li>Die Bilder <b>der Reihe nach</b> antippen: zuerst den Umschlag, zuletzt die Link-Folie.</li>
             <li><b>Weiter</b>, Text einfügen, <b>Teilen</b>.</li>
           </ol>
-          <p class="klein nicht-im-modus">Die Bilder sind im Format 4:5 (1080 × 1350), mit weißem Rand, damit Instagram nichts abschneidet. Video-Seiten kommen als Standbild. Umschlag und „Fortsetzung folgt …“ sehen aus wie im PDF. In Instagram: ＋ → Beitrag → „Mehrere auswählen“ und die Bilder der Reihe nach antippen (höchstens 20).</p>
+          <p class="klein nicht-im-modus">Die Bilder sind im Format 4:5 (1080 × 1350), mit weißem Rand, damit Instagram nichts abschneidet. Video-Seiten kommen als Standbild. Hat der Umschlag oder die Schlussseite ein Video, wird diese Folie ein kurzes Video. Umschlag und „Fortsetzung folgt …“ sehen aus wie im PDF. In Instagram: ＋ → Beitrag → „Mehrere auswählen“ und die Bilder der Reihe nach antippen (höchstens 20).</p>
           <p class="klein">Android: „Bilder aufs Handy speichern“ legt sie in den Ordner „Downloads“. Beim ersten Mal fragt Chrome, ob mehrere Dateien geladen werden dürfen, bitte „Zulassen“.</p>
         </div>
         <p class="hinweis">Öffentlich: Wer den Link hat, kann das Heft lesen. Bitte keine Fotos oder Namen von Kund:innen ohne deren Einverständnis.</p>
@@ -1662,7 +1662,7 @@ function hgBildKasten(teil, g) {
   const name = g[teil + 'Bild'];
   kasten.innerHTML = `<div class="teil"><div class="teil-kopf">
       ${name ? '<img alt="">' : '<div class="leer"></div>'}
-      <div class="name">Bild oder Video ${teil === 'umschlag' ? 'auf dem Umschlag' : 'auf der Schlussseite'}<small>${g[teil + 'Video'] ? '🎬 Video: bewegt sich im Online-Heft. Im Karussell und PDF kommt ein Standbild.' : name ? 'Foto' : 'Noch keins. Ohne geht es auch.'}</small></div>
+      <div class="name">Bild oder Video ${teil === 'umschlag' ? 'auf dem Umschlag' : 'auf der Schlussseite'}<small>${g[teil + 'Video'] ? '🎬 Video: bewegt sich im Online-Heft. Im Karussell wird es eine Video-Folie, im PDF ein Standbild.' : name ? 'Foto' : 'Noch keins. Ohne geht es auch.'}</small></div>
       ${name ? '<div class="knoepfe"><button class="btn" type="button" data-tun="weg" aria-label="Bild oder Video entfernen">✕</button></div>' : ''}
       </div>
       <div class="knoepfe">
@@ -1752,7 +1752,7 @@ async function hgBildSetzen(teil, datei) {
     }
     await heftDatenSpeichern();
     if (alt.length) wolke.sb.storage.from(HEFT_BUCKET).remove(alt.map(n => `hefte/${heft.aktivId}/${n}`)).catch(() => {});
-    heftStatus(istVideo ? '✓ Video gespeichert. Im Online-Heft läuft es, im Karussell und PDF kommt ein Standbild.' : datei ? '✓ Bild gespeichert.' : '✓ Entfernt.');
+    heftStatus(istVideo ? '✓ Video gespeichert. Im Online-Heft und im Karussell bewegt es sich, im PDF kommt ein Standbild.' : datei ? '✓ Bild gespeichert.' : '✓ Entfernt.');
   } catch (e) { heftFehler(e); }
   finally { heft.laeuft = false; hgAnzeigen(); }
 }
@@ -1804,19 +1804,23 @@ async function heftKarussell(direkt) {
   knoepfe.forEach(k => { k.disabled = true; });
   heft.laeuft = true;
   try {
-    const { dateien, ohneBild } = await HeftKarussell.erstellen({
+    const { dateien, ohneBild, videos, videoStatt } = await HeftKarussell.erstellen({
       daten: heft.daten, folge: folge === KAR_GANZ || folge === KAR_OHNE ? '' : folge,
       seiten, umschlag, fortsetzung, linkFolie,
       bildUrl: name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`),
-      fortschritt: (n, gesamt) => heftStatus(`Karussell wird erstellt … Bild ${n} von ${gesamt}`)
+      fortschritt: (n, gesamt, art) => heftStatus(art === 'video'
+        ? `Karussell wird erstellt … Folie ${n} von ${gesamt}: Video wird aufgenommen, das dauert ein paar Sekunden. Bitte die Seite offen lassen.`
+        : `Karussell wird erstellt … Folie ${n} von ${gesamt}`)
     });
-    const hinweis = ohneBild ? ` ${ohneBild} Seite(n) ohne Vorschaubild wurden ausgelassen.` : '';
+    const hinweis = (ohneBild ? ` ${ohneBild} Seite(n) ohne Vorschaubild wurden ausgelassen.` : '')
+      + (videos ? ` Davon ${videos === 1 ? 'ist 1 Folie ein Video' : `sind ${videos} Folien Videos`}.` : '')
+      + (videoStatt ? ' Dieses Handy kann das Video nicht als MP4 aufnehmen, deshalb ist dort ein Standbild.' : '');
     if (!direkt && navigator.canShare && navigator.canShare({ files: dateien })) {
       await navigator.share({ files: dateien, title: heft.daten.titel });
-      heftStatus(`✓ ${dateien.length} Bilder geteilt.${hinweis}`, !!ohneBild);
+      heftStatus(`✓ ${dateien.length} Folien geteilt.${hinweis}`, !!(ohneBild || videoStatt));
     } else {
       await HeftKarussell.herunterladen(dateien);
-      heftStatus(`✓ ${dateien.length} Bilder gespeichert (Ordner „Downloads“). In Instagram findest du sie in der Galerie.${hinweis}`, !!ohneBild);
+      heftStatus(`✓ ${dateien.length} Folien gespeichert (Ordner „Downloads“). In Instagram findest du sie in der Galerie.${hinweis}`, !!(ohneBild || videoStatt));
     }
   } catch (e) {
     if (e?.name === 'AbortError') heftStatus('');

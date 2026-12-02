@@ -76,6 +76,7 @@ window.HeftKarussell = (() => {
     k.fillStyle = f.flaeche; k.fillRect(0, 0, W, H);
     k.textAlign = 'center'; k.textBaseline = 'alphabetic';
     const RAND = 90, FUSS = unten ? 120 : 0, ABSTAND = 40;
+    c.bildRahmen = null; // wo das Bild sitzt (für die Video-Folie)
     const sperren = px => { if ('letterSpacing' in k) k.letterSpacing = px; };
 
     const teile = bausteine.filter(b => b.art === 'strich' || b.art === 'bild' ? (b.art !== 'bild' || b.bitmap) : b.text).map(b => {
@@ -118,6 +119,7 @@ window.HeftKarussell = (() => {
       t.zeichnen = y => {
         k.save(); k.beginPath();
         const x = (W - w) / 2;
+        c.bildRahmen = { x, y, w, h };
         if (k.roundRect) k.roundRect(x, y, w, h, 24); else k.rect(x, y, w, h);
         k.clip(); k.drawImage(bm, x, y, w, h); k.restore();
       };
@@ -172,6 +174,58 @@ window.HeftKarussell = (() => {
     ], g.oben);
   }
 
+  // ── Video-Folie: Standbild-Folie, in deren Bildrahmen das Video läuft ──
+  // Wird in Echtzeit aufgenommen (so lang wie das Video, 3–15 s). Kann der
+  // Browser kein MP4 aufnehmen (Instagram nimmt nur MP4/MOV), gibt es null.
+  function videoTyp() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+    return ['video/mp4;codecs=avc1.42E028', 'video/mp4;codecs=avc1', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || null;
+  }
+
+  async function videoFolie(standbild, url) {
+    const typ = videoTyp(), r = standbild.bildRahmen;
+    if (!typ || !r) return null;
+    let quelle = null, strom = null;
+    const v = document.createElement('video');
+    try {
+      const antwort = await fetch(url);
+      if (!antwort.ok) return null;
+      quelle = URL.createObjectURL(await antwort.blob());
+      v.muted = true; v.playsInline = true; v.loop = true; v.preload = 'auto'; v.src = quelle;
+      await new Promise((ok, nein) => { v.onloadeddata = ok; v.onerror = () => nein(new Error('Video lädt nicht')); });
+      const [c, k] = leinwand();
+      const zeichnen = () => {
+        k.drawImage(standbild, 0, 0);
+        k.save(); k.beginPath();
+        if (k.roundRect) k.roundRect(r.x, r.y, r.w, r.h, 24); else k.rect(r.x, r.y, r.w, r.h);
+        k.clip(); k.drawImage(v, r.x, r.y, r.w, r.h); k.restore();
+      };
+      zeichnen();
+      strom = c.captureStream(30);
+      const aufnahme = new MediaRecorder(strom, { mimeType: typ, videoBitsPerSecond: 8000000 });
+      const stuecke = [];
+      aufnahme.ondataavailable = e => { if (e.data.size) stuecke.push(e.data); };
+      const fertig = new Promise(ok => { aufnahme.onstop = ok; });
+      const dauer = Math.min(15, Math.max(3, Number.isFinite(v.duration) ? v.duration : 5));
+      await v.play();
+      aufnahme.start(250);
+      let laeuft = true;
+      const schleife = () => { if (!laeuft) return; zeichnen(); requestAnimationFrame(schleife); };
+      schleife();
+      await new Promise(ok => setTimeout(ok, dauer * 1000));
+      laeuft = false; aufnahme.stop(); v.pause();
+      await fertig;
+      const blob = new Blob(stuecke, { type: 'video/mp4' });
+      return blob.size > 10000 ? blob : null;
+    } catch (_) {
+      return null;
+    } finally {
+      strom?.getTracks().forEach(t => t.stop());
+      v.removeAttribute('src');
+      if (quelle) URL.revokeObjectURL(quelle);
+    }
+  }
+
   const alsJpeg = c => new Promise((ok, nein) => c.toBlob(b => b ? ok(b) : nein(new Error('Bild konnte nicht erstellt werden')), 'image/jpeg', 0.9));
 
   // Umlaute ersetzen: Chrome nennt die Datei sonst nur „download“
@@ -187,11 +241,23 @@ window.HeftKarussell = (() => {
     const name = [sauber(daten.titel) || 'heft', sauber(folge)].filter(Boolean).join('-');
     const gesamt = auswahl.length + extra;
     const dateien = [];
+    let videos = 0, videoStatt = 0;
+    const nummer = () => String(dateien.length + 1).padStart(2, '0');
     const dazu = async c => {
       fortschritt(dateien.length + 1, gesamt);
-      dateien.push(new File([await alsJpeg(c)], `${name}-${String(dateien.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
+      dateien.push(new File([await alsJpeg(c)], `${name}-${nummer()}.jpg`, { type: 'image/jpeg' }));
     };
-    if (umschlag) await dazu(await umschlagBild({ daten, folge, bildUrl }));
+    // Umschlag/Schluss mit Video: als bewegte Folie, sonst Standbild
+    const dazuMitVideo = async (c, video) => {
+      if (!video || !c.bildRahmen) return dazu(c);
+      fortschritt(dateien.length + 1, gesamt, 'video');
+      const blob = await videoFolie(c, bildUrl(video));
+      if (!blob) { videoStatt++; return dazu(c); }
+      videos++;
+      dateien.push(new File([blob], `${name}-${nummer()}.mp4`, { type: 'video/mp4' }));
+    };
+    const g = gestaltung(daten);
+    if (umschlag) await dazuMitVideo(await umschlagBild({ daten, folge, bildUrl }), g.umschlagVideo);
     for (const seite of auswahl) {
       fortschritt(dateien.length + 1, gesamt);
       let bitmap;
@@ -200,9 +266,9 @@ window.HeftKarussell = (() => {
       await dazu(seiteZeichnen(bitmap));
       bitmap.close?.();
     }
-    if (fortsetzung) await dazu(await schlussBild({ daten, bildUrl }));
+    if (fortsetzung) await dazuMitVideo(await schlussBild({ daten, bildUrl }), g.schlussVideo);
     if (linkFolie) await dazu(await linkFolieZeichnen(daten, folge));
-    return { dateien, ohneBild: seiten.length - mitBild.length, abgeschnitten: mitBild.length - auswahl.length };
+    return { dateien, videos, videoStatt, ohneBild: seiten.length - mitBild.length, abgeschnitten: mitBild.length - auswahl.length };
   }
 
   async function herunterladen(dateien) {

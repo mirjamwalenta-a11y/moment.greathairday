@@ -59,6 +59,12 @@ input[type=range]{width:100%;accent-color:var(--gold);}
 .reihe{display:flex;align-items:center;gap:8px;font-size:13px;}
 .reihe .wert{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--sub);}
 .chips{display:flex;flex-wrap:wrap;gap:6px;}
+.hg-vorschau{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.hg-vorschau canvas{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:var(--bg);}
+.hg-vorschau span{display:block;font-size:11px;color:var(--sub);text-align:center;margin-top:3px;}
+.hg-set{display:flex;flex-wrap:wrap;gap:6px;}
+.hg-set button{border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--surface);cursor:pointer;}
+.hg-set img{width:44px;height:55px;object-fit:cover;border-radius:6px;display:block;}
 .chips button{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:6px 11px;font:500 13px var(--sans);color:var(--ink);cursor:pointer;}
 .chips button[aria-pressed="true"]{background:var(--gold-light);border-color:var(--gold);color:var(--gold-ink);font-weight:600;}
 .klein{font-size:12px;color:var(--sub);}
@@ -89,6 +95,7 @@ details[open] summary{margin-bottom:8px;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://mirjamwalenta-a11y.github.io/abwesenheiten-ghd/ghd-offline.js"></script>
 <script src="heft-pdf.js"></script>
+<script src="heft-gestaltung.js"></script>
 <script src="heft-karussell.js"></script>  <!-- offline nutzbar: Service Worker, gemerkte Daten, Nachsync -->
 </head>
 <body>
@@ -230,6 +237,25 @@ details[open] summary{margin-bottom:8px;}
       <div id="heft-details" class="gruppe" hidden>
         <label class="feld"><span class="feld-name">Titel (steht auf dem Umschlag)</span><input class="eingabe" id="heft-titel" maxlength="60"></label>
         <label class="feld"><span class="feld-name">Untertitel</span><input class="eingabe" id="heft-untertitel" maxlength="80"></label>
+        <details id="hg">
+          <summary>🎨 Umschlag und Schlussseite gestalten</summary>
+          <div class="gruppe">
+            <p class="klein">Gilt überall gleich: im Online-Heft, im PDF und im Instagram-Karussell.</p>
+            <div class="hg-vorschau">
+              <div><canvas id="hg-vorschau-umschlag" width="1080" height="1350" aria-label="Vorschau Umschlag"></canvas><span>Umschlag</span></div>
+              <div><canvas id="hg-vorschau-schluss" width="1080" height="1350" aria-label="Vorschau Schlussseite"></canvas><span>Schlussseite</span></div>
+            </div>
+            <div class="feld"><span class="feld-name">Hintergrund</span><div class="chips" id="hg-farbe"></div></div>
+            <div class="label" style="margin-top:6px;">Umschlag</div>
+            <label class="feld"><span class="feld-name">Kleine Zeile ganz oben</span><input class="eingabe" id="hg-oben" maxlength="40" placeholder="z. B. A Great Hair Day (leer lassen = keine)"></label>
+            <p class="klein">Titel und Untertitel änderst du oben in den Feldern „Titel“ und „Untertitel“.</p>
+            <div id="hg-bild-umschlag" class="gruppe"></div>
+            <div class="label" style="margin-top:6px;">Schlussseite</div>
+            <label class="feld"><span class="feld-name">Überschrift</span><input class="eingabe" id="hg-schluss-titel" maxlength="60" placeholder="Fortsetzung folgt …"></label>
+            <label class="feld"><span class="feld-name">Text</span><textarea class="eingabe" id="hg-schluss-text" maxlength="160" rows="2" placeholder="z. B. Nächsten Donnerstag geht es weiter!"></textarea></label>
+            <div id="hg-bild-schluss" class="gruppe"></div>
+          </div>
+        </details>
         <label class="btn haupt heft-hochladen" for="heft-dateien">📷 Comics aus der Galerie hochladen</label>
         <input type="file" id="heft-dateien" accept="image/*" multiple hidden>
         <label class="btn heft-hochladen" for="heft-dateien-alle">📁 Aus Dateien oder Videos hochladen</label>
@@ -1022,6 +1048,7 @@ function heftAnzeigen() {
   $('heft-titel').value = heft.daten.titel || '';
   $('heft-untertitel').value = heft.daten.untertitel || '';
   $('heft-ansehen').href = heftLink(heft.aktivId);
+  hgAnzeigen();
   const liste = $('heft-seiten');
   liste.innerHTML = '';
   const seiten = heft.daten.seiten;
@@ -1107,7 +1134,8 @@ async function heftWaehlen(id) {
       const { data, error } = await wolke.sb.storage.from(HEFT_BUCKET).download(`hefte/${id}/heft.json`);
       if (error) throw error;
       const d = JSON.parse(await data.text());
-      heft.daten = { titel: String(d.titel || ''), untertitel: String(d.untertitel || ''), seiten: Array.isArray(d.seiten) ? d.seiten : [] };
+      heft.daten = { titel: String(d.titel || ''), untertitel: String(d.untertitel || ''), seiten: Array.isArray(d.seiten) ? d.seiten : [],
+        ...(d.gestaltung && typeof d.gestaltung === 'object' ? { gestaltung: d.gestaltung } : {}) };
     } catch (e) { heftFehler(e); }
   }
   heftAnzeigen();
@@ -1141,6 +1169,7 @@ for (const feld of ['titel', 'untertitel']) {
     if (!heft.daten) return;
     heft.daten[feld] = e.target.value.trim();
     heftSpaeterSpeichern();
+    hgVorschauSpaeter();
   });
 }
 
@@ -1532,6 +1561,7 @@ $('heft-pdf').addEventListener('click', async () => {
   try {
     const blob = await HeftPdf.erstellen({
       titel: heft.daten.titel, untertitel: heft.daten.untertitel, seiten: heft.daten.seiten,
+      gestaltung: HeftGestaltung.lesen(heft.daten),
       bildUrl: name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`),
       fortschritt: (n, gesamt) => heftStatus(`PDF wird erstellt … Seite ${n} von ${gesamt}`)
     });
@@ -1540,6 +1570,126 @@ $('heft-pdf').addEventListener('click', async () => {
   } catch (e) { console.error(e); heftStatus(e.message || 'Das PDF konnte nicht erstellt werden.', true); }
   finally { knopf.disabled = false; }
 });
+
+// ── Umschlag und Schlussseite gestalten (heft-gestaltung.js) ──
+// Gespeichert in heft.json unter „gestaltung“. Bilder kommen als JPEG in den
+// Heft-Speicher (umschlag-<id>.jpg / schluss-<id>.jpg), auf die Hintergrund-
+// farbe gelegt, damit durchsichtige Stellen (z. B. bei Wörni-PNGs) passen.
+const hgRoh = () => (heft.daten.gestaltung ||= {});
+let hgTimer = null;
+function hgVorschauSpaeter() { clearTimeout(hgTimer); hgTimer = setTimeout(hgVorschau, 300); }
+async function hgVorschau() {
+  if (!heft.daten || !$('hg').open) return;
+  const folge = (heft.daten.seiten.find(x => (x.kapitel || '').trim())?.kapitel || '').trim();
+  const bildUrl = name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`);
+  try {
+    for (const [id, c] of [['hg-vorschau-umschlag', await HeftKarussell.umschlagBild({ daten: heft.daten, folge, bildUrl })],
+                           ['hg-vorschau-schluss', await HeftKarussell.schlussBild({ daten: heft.daten, bildUrl })]]) {
+      $(id).getContext('2d').drawImage(c, 0, 0);
+    }
+  } catch (e) { console.error(e); }
+}
+function hgAenderung() { heftSpaeterSpeichern(); hgVorschauSpaeter(); }
+
+function hgAnzeigen() {
+  const g = HeftGestaltung.lesen(heft.daten);
+  const chips = $('hg-farbe');
+  chips.innerHTML = '';
+  for (const [wert, f] of Object.entries(HeftGestaltung.FARBEN)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('aria-pressed', String(wert === g.farbe));
+    b.innerHTML = `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin-right:5px;background:${f.flaeche}"></span>`;
+    b.append(f.name);
+    b.onclick = () => { hgRoh().farbe = wert; hgAnzeigen(); hgAenderung(); };
+    chips.appendChild(b);
+  }
+  $('hg-oben').value = g.oben;
+  $('hg-schluss-titel').value = heft.daten.gestaltung?.schlussTitel || '';
+  $('hg-schluss-text').value = g.schlussText;
+  for (const teil of ['umschlag', 'schluss']) hgBildKasten(teil, g);
+  hgVorschauSpaeter();
+}
+
+function hgBildKasten(teil, g) {
+  const kasten = $('hg-bild-' + teil);
+  const name = g[teil + 'Bild'];
+  kasten.innerHTML = `<div class="teil"><div class="teil-kopf">
+      ${name ? '<img alt="">' : '<div class="leer"></div>'}
+      <div class="name">Bild ${teil === 'umschlag' ? 'auf dem Umschlag' : 'auf der Schlussseite'}<small>${name ? 'z. B. Wörni oder ein Foto' : 'Noch keins. Ohne Bild geht es auch.'}</small></div>
+      <div class="knoepfe">
+        <label class="btn">📷 ${name ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
+        ${name ? '<button class="btn" type="button" data-tun="weg" aria-label="Bild entfernen">✕</button>' : ''}
+      </div></div></div>`;
+  if (name) kasten.querySelector('img').src = heftOeffentlich(`hefte/${heft.aktivId}/${name}`);
+  kasten.querySelector('input').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) await hgBildSetzen(teil, f);
+  });
+  const weg = kasten.querySelector('[data-tun="weg"]');
+  if (weg) weg.onclick = () => hgBildSetzen(teil, null);
+  // Schnellwahl: Bilder aus dem aktuellen Wörni-Set
+  const ausSet = allePlaetze().filter(p => bilder[p.id]?.datei);
+  if (ausSet.length) {
+    const zeile = document.createElement('div');
+    zeile.innerHTML = '<span class="feld-name">Oder Wörni aus deinem Set:</span>';
+    const reihe = document.createElement('div'); reihe.className = 'hg-set';
+    for (const p of ausSet) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = p.name; b.setAttribute('aria-label', 'Wörni: ' + p.name);
+      const img = document.createElement('img'); img.alt = ''; img.src = bilder[p.id].url;
+      b.appendChild(img);
+      b.onclick = () => hgBildSetzen(teil, bilder[p.id].datei);
+      reihe.appendChild(b);
+    }
+    zeile.appendChild(reihe);
+    kasten.appendChild(zeile);
+  }
+  if (name && g[teil + 'BildFarbe'] !== g.farbe) {
+    const h = document.createElement('p');
+    h.className = 'hinweis';
+    h.textContent = 'Du hast den Hintergrund geändert. Hat das Bild einen Rand in der alten Farbe? Dann das Bild einfach nochmal wählen.';
+    kasten.appendChild(h);
+  }
+}
+
+async function hgBildSetzen(teil, datei) {
+  if (!heft.daten || heft.laeuft) return;
+  heft.laeuft = true;
+  const roh = hgRoh(), alt = HeftGestaltung.lesen(heft.daten)[teil + 'Bild'];
+  try {
+    if (datei) {
+      heftStatus('Bild wird hochgeladen …');
+      const farbe = HeftGestaltung.lesen(heft.daten).farbe;
+      const { img, url } = await bildLesen(datei);
+      let blob;
+      try {
+        const mass = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * mass); c.height = Math.round(img.naturalHeight * mass);
+        const k = c.getContext('2d');
+        k.fillStyle = HeftGestaltung.FARBEN[farbe].flaeche; k.fillRect(0, 0, c.width, c.height); // durchsichtig → Hintergrundfarbe
+        k.drawImage(img, 0, 0, c.width, c.height); // neu gezeichnet: Standort- und Kameradaten sind weg
+        blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
+      } finally { URL.revokeObjectURL(url); }
+      const name = `${teil}-${neueId('')}.jpg`;
+      await heftHochladen(name, blob, 'image/jpeg');
+      roh[teil + 'Bild'] = name;
+      roh[teil + 'BildFarbe'] = farbe;
+    } else {
+      delete roh[teil + 'Bild'];
+      delete roh[teil + 'BildFarbe'];
+    }
+    await heftDatenSpeichern();
+    if (alt) wolke.sb.storage.from(HEFT_BUCKET).remove([`hefte/${heft.aktivId}/${alt}`]).catch(() => {});
+    heftStatus(datei ? '✓ Bild gespeichert.' : '✓ Bild entfernt.');
+  } catch (e) { heftFehler(e); }
+  finally { heft.laeuft = false; hgAnzeigen(); }
+}
+
+$('hg').addEventListener('toggle', () => { if ($('hg').open) hgVorschau(); });
+$('hg-oben').addEventListener('input', e => { if (!heft.daten) return; hgRoh().oben = e.target.value.trim(); hgAenderung(); });
+$('hg-schluss-titel').addEventListener('input', e => { if (!heft.daten) return; hgRoh().schlussTitel = e.target.value.trim(); hgAenderung(); });
+$('hg-schluss-text').addEventListener('input', e => { if (!heft.daten) return; hgRoh().schlussText = e.target.value.trim(); hgAenderung(); });
 
 // ── Folge als Instagram-Karussell (heft-karussell.js) ──
 const KAR_GANZ = '', KAR_OHNE = '\u0000ohne';
@@ -1577,7 +1727,7 @@ async function heftKarussell(direkt) {
   heft.laeuft = true;
   try {
     const { dateien, ohneBild } = await HeftKarussell.erstellen({
-      titel: heft.daten.titel, untertitel: heft.daten.untertitel, folge: folge === KAR_GANZ || folge === KAR_OHNE ? '' : folge,
+      daten: heft.daten, folge: folge === KAR_GANZ || folge === KAR_OHNE ? '' : folge,
       seiten, umschlag, fortsetzung, linkFolie,
       bildUrl: name => heftOeffentlich(`hefte/${heft.aktivId}/${name}`),
       fortschritt: (n, gesamt) => heftStatus(`Karussell wird erstellt … Bild ${n} von ${gesamt}`)

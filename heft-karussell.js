@@ -4,17 +4,20 @@
 // Macht aus den Seiten einer Folge Bilder im Instagram-Format 4:5
 // (1080 × 1350). Jede Seite wird ganz eingepasst und mit weißem Rand
 // aufgefüllt, damit Instagram nichts abschneidet. Video-Seiten kommen als
-// ihr Vorschaubild. Auf Wunsch vorne der Umschlag und hinten „Fortsetzung
-// folgt …“ (wie im PDF, heft-pdf.js) sowie eine Folie „Link in der Bio“.
+// ihr Vorschaubild. Auf Wunsch vorne der Umschlag und hinten die
+// Schlussseite („Fortsetzung folgt …“) sowie eine Folie „Link in der Bio“.
+// Farbe, Texte und Bilder von Umschlag und Schlussseite kommen aus
+// heft-gestaltung.js (dieselben wie im Online-Heft und im PDF).
 //
-//   const { dateien } = await HeftKarussell.erstellen({ titel, untertitel, folge, seiten, bildUrl,
+//   const { dateien } = await HeftKarussell.erstellen({ daten, folge, seiten, bildUrl,
 //     umschlag, fortsetzung, linkFolie, fortschritt });
-//   bildUrl(dateiname) → Adresse der Datei; fortschritt(fertig, gesamt)
+//   daten = heft.json (titel, untertitel, gestaltung); bildUrl(dateiname) → Adresse
 //   await HeftKarussell.herunterladen(dateien);
+//   const canvas = await HeftKarussell.umschlagBild({ daten, folge, bildUrl }); // Vorschau
+//   const canvas = await HeftKarussell.schlussBild({ daten, bildUrl });
 window.HeftKarussell = (() => {
   const W = 1080, H = 1350;
   const MAX = 20; // mehr Bilder nimmt Instagram in einem Beitrag nicht
-  const FARBE = { flaeche: '#F5F0EA', tinte: '#1C1B19', grau: '#5B5750', gold: '#8A7346', goldHell: '#EFE6D4' };
   const SERIF = "'Playfair Display', Georgia, serif", SANS = "'Inter', system-ui, sans-serif";
 
   // Datei-Name der Seite, die als Bild ins Karussell kommt (Video → Vorschaubild)
@@ -24,6 +27,11 @@ window.HeftKarussell = (() => {
     const antwort = await fetch(url);
     if (!antwort.ok) throw new Error('Bild nicht erreichbar');
     return createImageBitmap(await antwort.blob());
+  }
+  // Bild für Umschlag/Schluss: fehlt es, geht es ohne Bild weiter
+  async function bitmapOderNichts(name, bildUrl) {
+    if (!name) return null;
+    try { return await bitmapHolen(bildUrl(name)); } catch (_) { return null; }
   }
 
   function leinwand() {
@@ -59,133 +67,109 @@ window.HeftKarussell = (() => {
     } catch (_) { /* dann eben Ersatzschrift */ }
   }
 
-  // Kleine Zeile in Gold, Großbuchstaben, gesperrt
-  function goldZeile(k, text, y, groesse = 34) {
-    k.fillStyle = FARBE.gold;
-    k.font = `600 ${groesse}px ${SANS}`;
-    if ('letterSpacing' in k) k.letterSpacing = Math.round(groesse * 0.14) + 'px';
-    k.fillText(text.toUpperCase(), W / 2, y);
-    if ('letterSpacing' in k) k.letterSpacing = '0px';
-  }
-
-  // Großer Titel in Serifenschrift, bis zu 3 Zeilen; gibt die y-Position danach zurück
-  function grosserTitel(k, text, y, start = 104) {
-    k.fillStyle = FARBE.tinte;
-    let groesse = start, zeilen;
-    do {
-      k.font = `700 ${groesse}px ${SERIF}`;
-      zeilen = zeilenUmbrechen(k, text, W - 200);
-      groesse -= 8;
-    } while (zeilen.length > 3 && groesse > 56);
-    const hoehe = Math.round((groesse + 8) * 1.2);
-    for (const z of zeilen) { k.fillText(z, W / 2, y); y += hoehe; }
-    return y;
-  }
-
-  function goldStrich(k, y) {
-    k.fillStyle = FARBE.gold;
-    k.fillRect(W / 2 - 60, y, 120, 5);
-  }
-
-  function grauerText(k, text, y, groesse = 40) {
-    k.fillStyle = FARBE.grau;
-    k.font = `500 ${groesse}px ${SANS}`;
-    for (const z of zeilenUmbrechen(k, text, W - 240)) { k.fillText(z, W / 2, y); y += Math.round(groesse * 1.4); }
-    return y;
-  }
-
-  // Umschlag wie im PDF: Absender, Titel, Strich, Untertitel; dazu die Folge
-  async function umschlagZeichnen(titel, untertitel, folge) {
-    await schriftenLaden();
+  // ── Textseiten aus Bausteinen ──
+  // Bausteine: { art: 'klein'|'titel'|'strich'|'text'|'folge'|'bild'|'knopf', text, bitmap }
+  // Alles wird gemessen, ein Bild bekommt den restlichen Platz, dann wird das
+  // Ganze senkrecht mittig gesetzt. unten = kleine Zeile am Fuß der Seite.
+  function textSeite(f, bausteine, unten) {
     const [c, k] = leinwand();
-    k.fillStyle = FARBE.flaeche; k.fillRect(0, 0, W, H);
+    k.fillStyle = f.flaeche; k.fillRect(0, 0, W, H);
     k.textAlign = 'center'; k.textBaseline = 'alphabetic';
-    goldZeile(k, 'A Great Hair Day', 470);
-    let y = grosserTitel(k, titel || 'Das Comic-Heft', 610, 120);
-    goldStrich(k, y - 30);
-    y += 60;
-    if (untertitel) y = grauerText(k, untertitel, y, 42);
-    if (folge) {
-      k.fillStyle = FARBE.tinte;
-      k.font = `italic 500 64px ${SERIF}`;
-      k.fillText(folge, W / 2, y + 90);
+    const RAND = 90, FUSS = unten ? 120 : 0, ABSTAND = 40;
+    const sperren = px => { if ('letterSpacing' in k) k.letterSpacing = px; };
+
+    const teile = bausteine.filter(b => b.art === 'strich' || b.art === 'bild' ? (b.art !== 'bild' || b.bitmap) : b.text).map(b => {
+      if (b.art === 'klein') return { b, h: 40, zeichnen: y => { k.fillStyle = f.gold; k.font = `600 34px ${SANS}`; sperren('5px'); k.fillText(b.text.toUpperCase(), W / 2, y + 34); sperren('0px'); } };
+      if (b.art === 'titel') {
+        let groesse = b.groesse || 112, zeilen;
+        do { k.font = `700 ${groesse}px ${SERIF}`; zeilen = zeilenUmbrechen(k, b.text, W - 2 * RAND); if (zeilen.length > 3) groesse -= 8; } while (zeilen.length > 3 && groesse > 56);
+        const lh = Math.round(groesse * 1.18), font = k.font;
+        return { b, h: zeilen.length * lh, zeichnen: y => { k.fillStyle = f.tinte; k.font = font; zeilen.forEach((z, i) => k.fillText(z, W / 2, y + groesse * 0.92 + i * lh)); } };
+      }
+      if (b.art === 'strich') return { b, h: 5, zeichnen: y => { k.fillStyle = f.gold; k.fillRect(W / 2 - 60, y, 120, 5); } };
+      if (b.art === 'text') {
+        k.font = `500 42px ${SANS}`;
+        const zeilen = zeilenUmbrechen(k, b.text, W - 2 * RAND - 60);
+        return { b, h: zeilen.length * 58, zeichnen: y => { k.fillStyle = f.grau; k.font = `500 42px ${SANS}`; zeilen.forEach((z, i) => k.fillText(z, W / 2, y + 42 + i * 58)); } };
+      }
+      if (b.art === 'folge') return { b, h: 72, zeichnen: y => { k.fillStyle = f.tinte; k.font = `italic 500 64px ${SERIF}`; k.fillText(b.text, W / 2, y + 60); } };
+      if (b.art === 'knopf') {
+        return { b, h: 112, zeichnen: y => {
+          k.font = `600 52px ${SANS}`;
+          const bw = k.measureText(b.text).width + 120, bh = 112, bx = (W - bw) / 2;
+          k.fillStyle = f.knopf; k.beginPath();
+          if (k.roundRect) k.roundRect(bx, y, bw, bh, bh / 2); else k.rect(bx, y, bw, bh);
+          k.fill();
+          k.fillStyle = f.knopfText; k.textBaseline = 'middle'; k.fillText(b.text, W / 2, y + bh / 2 + 2); k.textBaseline = 'alphabetic';
+        } };
+      }
+      // Bild: Höhe wird unten verteilt
+      return { b, h: 0, bild: true };
+    });
+
+    const textHoehe = teile.reduce((s, t) => s + t.h, 0) + ABSTAND * Math.max(0, teile.length - 1);
+    const frei = H - 2 * RAND - FUSS - textHoehe;
+    for (const t of teile.filter(t => t.bild)) {
+      const bm = t.b.bitmap;
+      const maxH = Math.max(160, Math.min(680, frei)), maxB = W - 2 * RAND;
+      const m = Math.min(maxB / bm.width, maxH / bm.height);
+      const w = Math.round(bm.width * m), h = Math.round(bm.height * m);
+      t.h = h;
+      t.zeichnen = y => {
+        k.save(); k.beginPath();
+        const x = (W - w) / 2;
+        if (k.roundRect) k.roundRect(x, y, w, h, 24); else k.rect(x, y, w, h);
+        k.clip(); k.drawImage(bm, x, y, w, h); k.restore();
+      };
     }
+    const gesamt = teile.reduce((s, t) => s + t.h, 0) + ABSTAND * Math.max(0, teile.length - 1);
+    let y = Math.max(RAND, RAND + (H - 2 * RAND - FUSS - gesamt) / 2);
+    for (const t of teile) { t.zeichnen(y); y += t.h + ABSTAND; }
+
+    if (unten) { k.fillStyle = f.gold; k.font = `600 30px ${SANS}`; sperren('4px'); k.fillText(unten.toUpperCase(), W / 2, H - 90); sperren('0px'); }
     return c;
   }
 
-  // Schlussseite wie im PDF: „Fortsetzung folgt …“ und der Untertitel
-  async function fortsetzungZeichnen(untertitel) {
+  const gestaltung = daten => window.HeftGestaltung.lesen(daten);
+
+  async function umschlagBild({ daten, folge = '', bildUrl, bitmap }) {
     await schriftenLaden();
-    const [c, k] = leinwand();
-    k.fillStyle = FARBE.flaeche; k.fillRect(0, 0, W, H);
-    k.textAlign = 'center'; k.textBaseline = 'alphabetic';
-    const y = grosserTitel(k, 'Fortsetzung folgt\u00a0…', 640, 96);
-    goldStrich(k, y - 30);
-    grauerText(k, untertitel || 'Bis zum nächsten Mal!', y + 60, 42);
-    goldZeile(k, 'A Great Hair Day', H - 90, 30);
-    return c;
+    const g = gestaltung(daten);
+    const bm = bitmap !== undefined ? bitmap : await bitmapOderNichts(g.umschlagBild, bildUrl);
+    return textSeite(g.f, [
+      { art: 'klein', text: g.oben },
+      { art: 'titel', text: String(daten.titel || 'Das Comic-Heft'), groesse: bm ? 104 : 120 },
+      { art: 'strich' },
+      { art: 'text', text: String(daten.untertitel || '') },
+      { art: 'folge', text: folge },
+      { art: 'bild', bitmap: bm }
+    ]);
   }
 
-  async function linkFolieZeichnen(titel, folge) {
+  async function schlussBild({ daten, bildUrl, bitmap }) {
     await schriftenLaden();
-    const [c, k] = leinwand();
-    k.fillStyle = FARBE.flaeche; k.fillRect(0, 0, W, H);
-    k.textAlign = 'center'; k.textBaseline = 'alphabetic';
+    const g = gestaltung(daten);
+    const bm = bitmap !== undefined ? bitmap : await bitmapOderNichts(g.schlussBild, bildUrl);
+    // „folgt …“ zusammenhalten: Leerzeichen vor „…“ fest machen
+    const titel = g.schlussTitel.replace(/ (…|\.\.\.)/g, ' $1');
+    return textSeite(g.f, [
+      { art: 'titel', text: titel, groesse: 96 },
+      { art: 'strich' },
+      { art: 'text', text: g.schlussText },
+      { art: 'bild', bitmap: bm }
+    ], g.oben);
+  }
 
-    // Oben: kleine Zeile in Gold
-    k.fillStyle = FARBE.gold;
-    k.font = `600 34px ${SANS}`;
-    if ('letterSpacing' in k) k.letterSpacing = '5px';
-    k.fillText((folge ? `${folge} ist zu Ende` : 'Wie geht es weiter?').toUpperCase(), W / 2, 420);
-    if ('letterSpacing' in k) k.letterSpacing = '0px';
-
-    // Titel des Hefts, groß
-    k.fillStyle = FARBE.tinte;
-    let groesse = 104, zeilen;
-    do {
-      k.font = `700 ${groesse}px ${SERIF}`;
-      zeilen = zeilenUmbrechen(k, titel || 'Das Comic-Heft', W - 200);
-      groesse -= 8;
-    } while (zeilen.length > 3 && groesse > 56);
-    const zeilenHoehe = Math.round(groesse * 1.2);
-    let y = 560;
-    for (const z of zeilen) { k.fillText(z, W / 2, y); y += zeilenHoehe; }
-
-    // Goldener Strich
-    y += 10;
-    k.fillStyle = FARBE.gold;
-    k.fillRect(W / 2 - 60, y - 24, 120, 5);
-
-    // Erklärung
-    k.fillStyle = FARBE.grau;
-    k.font = `500 40px ${SANS}`;
-    y += 50;
-    for (const z of zeilenUmbrechen(k, 'Das ganze Heft zum Durchblättern, mit Bewegung und zum Vorlesen:', W - 240)) {
-      k.fillText(z, W / 2, y); y += 56;
-    }
-
-    // „Link in der Bio“ als Knopf
-    y += 50;
-    const text = 'Link in der Bio';
-    k.font = `600 52px ${SANS}`;
-    const bw = k.measureText(text).width + 120, bh = 112;
-    const bx = (W - bw) / 2, by = y - 20;
-    k.fillStyle = FARBE.gold;
-    k.beginPath();
-    if (k.roundRect) k.roundRect(bx, by, bw, bh, bh / 2); else k.rect(bx, by, bw, bh);
-    k.fill();
-    k.fillStyle = '#fff';
-    k.textBaseline = 'middle';
-    k.fillText(text, W / 2, by + bh / 2 + 2);
-
-    // Unten: Absender
-    k.textBaseline = 'alphabetic';
-    k.fillStyle = FARBE.gold;
-    k.font = `600 30px ${SANS}`;
-    if ('letterSpacing' in k) k.letterSpacing = '4px';
-    k.fillText('A GREAT HAIR DAY', W / 2, H - 90);
-    if ('letterSpacing' in k) k.letterSpacing = '0px';
-    return c;
+  async function linkFolieZeichnen(daten, folge) {
+    await schriftenLaden();
+    const g = gestaltung(daten);
+    return textSeite(g.f, [
+      { art: 'klein', text: folge ? `${folge} ist zu Ende` : 'Wie geht es weiter?' },
+      { art: 'titel', text: String(daten.titel || 'Das Comic-Heft'), groesse: 104 },
+      { art: 'strich' },
+      { art: 'text', text: 'Das ganze Heft zum Durchblättern, mit Bewegung und zum Vorlesen:' },
+      { art: 'knopf', text: 'Link in der Bio' }
+    ], g.oben);
   }
 
   const alsJpeg = c => new Promise((ok, nein) => c.toBlob(b => b ? ok(b) : nein(new Error('Bild konnte nicht erstellt werden')), 'image/jpeg', 0.9));
@@ -195,19 +179,19 @@ window.HeftKarussell = (() => {
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
-  async function erstellen({ titel, untertitel = '', folge, seiten, bildUrl, umschlag = false, fortsetzung = false, linkFolie = true, fortschritt = () => {} }) {
+  async function erstellen({ daten, folge, seiten, bildUrl, umschlag = false, fortsetzung = false, linkFolie = true, fortschritt = () => {} }) {
     const mitBild = seiten.filter(bildVonSeite);
     const extra = (umschlag ? 1 : 0) + (fortsetzung ? 1 : 0) + (linkFolie ? 1 : 0);
     const auswahl = mitBild.slice(0, MAX - extra);
     if (!auswahl.length) throw new Error('Diese Folge hat keine Seite mit Bild.');
-    const name = [sauber(titel) || 'heft', sauber(folge)].filter(Boolean).join('-');
+    const name = [sauber(daten.titel) || 'heft', sauber(folge)].filter(Boolean).join('-');
     const gesamt = auswahl.length + extra;
     const dateien = [];
     const dazu = async c => {
       fortschritt(dateien.length + 1, gesamt);
       dateien.push(new File([await alsJpeg(c)], `${name}-${String(dateien.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
     };
-    if (umschlag) await dazu(await umschlagZeichnen(titel, untertitel, folge));
+    if (umschlag) await dazu(await umschlagBild({ daten, folge, bildUrl }));
     for (const seite of auswahl) {
       fortschritt(dateien.length + 1, gesamt);
       let bitmap;
@@ -216,8 +200,8 @@ window.HeftKarussell = (() => {
       await dazu(seiteZeichnen(bitmap));
       bitmap.close?.();
     }
-    if (fortsetzung) await dazu(await fortsetzungZeichnen(untertitel));
-    if (linkFolie) await dazu(await linkFolieZeichnen(titel, folge));
+    if (fortsetzung) await dazu(await schlussBild({ daten, bildUrl }));
+    if (linkFolie) await dazu(await linkFolieZeichnen(daten, folge));
     return { dateien, ohneBild: seiten.length - mitBild.length, abgeschnitten: mitBild.length - auswahl.length };
   }
 
@@ -232,5 +216,5 @@ window.HeftKarussell = (() => {
     }
   }
 
-  return { erstellen, herunterladen, MAX };
+  return { erstellen, herunterladen, umschlagBild, schlussBild, MAX };
 })();

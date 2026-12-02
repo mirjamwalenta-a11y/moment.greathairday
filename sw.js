@@ -6,7 +6,7 @@
 // Neue Seiten/Dateien dieser App hier bei `vorab` ergänzen.
 self.GHD_OFFLINE = {
   app: 'moment',
-  version: '2026-12-02b',
+  version: '2026-12-02c',
   start: './index.html',
   vorab: [
     './',
@@ -26,6 +26,7 @@ self.GHD_OFFLINE = {
     './montage.html',
     './woerni.html',
     './heft-pdf.js',
+    './heft-gestaltung.js',
     './heft-karussell.js',
     './entwurf.js',
     './untertitel.js',

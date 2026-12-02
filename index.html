@@ -377,6 +377,11 @@ function tabnavScrollBy(direction) {
       <span class="start-kachel-titel">Instagram-Mappe</span>
       <span class="start-kachel-desc">Fertige Karussells &amp; Profiltexte</span>
     </button>
+    <button class="start-kachel" style="grid-column:1/-1" onclick="location.href='woerni.html?ansicht=karussell'">
+      <span class="start-kachel-icon">📖</span>
+      <span class="start-kachel-titel">Comic-Karussell</span>
+      <span class="start-kachel-desc">Eine Folge von „Wörni erzählt“ als Karussell für Instagram</span>
+    </button>
     <button class="start-kachel" style="grid-column:1/-1" onclick="location.href='pitch.html'">
       <span class="start-kachel-icon">🎤</span>
       <span class="start-kachel-titel">Pitch zu Reel</span>
@@ -882,6 +887,7 @@ function tabnavScrollBy(direction) {
     </div>
     <button class="btn-main" id="btn-kar" onclick="karussellSchreiben()" disabled>✦ Wörni schreibt die Folien</button>
     <button class="btn-ghost-sm" onclick="karussellLeer()">Selbst schreiben (leere Vorlage)</button>
+    <button class="btn-ghost-sm" onclick="location.href='woerni.html?ansicht=karussell'">📖 Comic-Folge als Karussell (Wörni erzählt)</button>
     <div id="kar-fehler" class="kar-hinweis" style="display:none"></div>
   </div>
 

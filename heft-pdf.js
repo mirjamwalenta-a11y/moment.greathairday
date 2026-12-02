@@ -5,7 +5,8 @@
 // das Vorschaubild einer Video-Seite), Schlussseite. Bewegung und Vorlesen
 // gibt es im PDF nicht. jsPDF wird beim ersten Mal von jsDelivr geladen.
 //
-//   const blob = await HeftPdf.erstellen({ titel, untertitel, seiten, bildUrl, fortschritt });
+//   const blob = await HeftPdf.erstellen({ titel, untertitel, gestaltung, seiten, bildUrl, fortschritt });
+//   gestaltung = HeftGestaltung.lesen(heft.json) (Farbe, Texte, Bilder von Umschlag und Schluss)
 //   bildUrl(dateiname) → Adresse der Datei; fortschritt(fertig, gesamt)
 window.HeftPdf = (() => {
   const SKRIPT = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
@@ -41,28 +42,48 @@ window.HeftPdf = (() => {
     pdf.text(String(nr), 105, 290, { align: 'center' });
   }
 
-  function textSeite(pdf, oben, gross, unten) {
-    pdf.setFillColor(...FLAECHE); pdf.rect(0, 0, 210, 297, 'F');
+  // Umschlag / Schlussseite. f = Farben (heft-gestaltung.js), bild = { daten, w, h } oder null.
+  // Ohne Bild sitzt der Text in der Mitte, mit Bild oben und das Bild darunter.
+  function textSeite(pdf, oben, gross, unten, f, bild, fuss) {
+    const rgb = window.HeftGestaltung ? window.HeftGestaltung.rgb : () => FLAECHE;
+    const F = f ? { flaeche: rgb(f.flaeche), tinte: rgb(f.tinte), grau: rgb(f.grau), gold: rgb(f.gold) } : { flaeche: FLAECHE, tinte: TINTE, grau: GRAU, gold: GOLD };
+    pdf.setFillColor(...F.flaeche); pdf.rect(0, 0, 210, 297, 'F');
+    let y = bild ? 40 : 118;
     if (oben) {
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...GOLD);
-      pdf.text(oben.toUpperCase(), 105, 118, { align: 'center', charSpace: 0.6 });
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...F.gold);
+      pdf.text(oben.toUpperCase(), 105, y, { align: 'center', charSpace: 0.6 });
     }
-    pdf.setFont('times', 'bold'); pdf.setFontSize(34); pdf.setTextColor(...TINTE);
+    y += 20;
+    pdf.setFont('times', 'bold'); pdf.setFontSize(34); pdf.setTextColor(...F.tinte);
     const zeilen = pdf.splitTextToSize(gross, 170);
-    pdf.text(zeilen, 105, 138, { align: 'center' });
-    const y = 138 + zeilen.length * 13;
-    pdf.setDrawColor(...GOLD); pdf.setLineWidth(0.6); pdf.line(95, y, 115, y);
+    pdf.text(zeilen, 105, y, { align: 'center' });
+    y += zeilen.length * 13;
+    pdf.setDrawColor(...F.gold); pdf.setLineWidth(0.6); pdf.line(95, y, 115, y);
     if (unten) {
-      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(13); pdf.setTextColor(...GRAU);
-      pdf.text(pdf.splitTextToSize(unten, 140), 105, y + 12, { align: 'center' });
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(13); pdf.setTextColor(...F.grau);
+      const u = pdf.splitTextToSize(unten, 140);
+      pdf.text(u, 105, y + 12, { align: 'center' });
+      y += 12 + u.length * 6;
+    }
+    if (bild) {
+      const oberkante = y + 12, maxB = 170, maxH = 270 - oberkante;
+      const m = Math.min(maxB / bild.w, maxH / bild.h);
+      const b = bild.w * m, h = bild.h * m;
+      pdf.addImage(bild.daten, 'JPEG', (210 - b) / 2, oberkante, b, h, undefined, 'FAST');
+    }
+    if (fuss) {
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...F.gold);
+      pdf.text(fuss.toUpperCase(), 105, 284, { align: 'center', charSpace: 0.6 });
     }
   }
 
-  async function erstellen({ titel, untertitel, seiten, bildUrl, fortschritt = () => {} }) {
+  async function erstellen({ titel, untertitel, gestaltung, seiten, bildUrl, fortschritt = () => {} }) {
+    const g = gestaltung || null;
+    const zusatzBild = async name => { if (!name) return null; try { return await bildDaten(bildUrl(name)); } catch (_) { return null; } };
     const JsPDF = await laden();
     const pdf = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
     pdf.setProperties({ title: titel || 'Comic-Heft', creator: 'A Great Hair Day' });
-    textSeite(pdf, 'A Great Hair Day', titel || 'Comic-Heft', untertitel);
+    textSeite(pdf, g ? g.oben : 'A Great Hair Day', titel || 'Comic-Heft', untertitel, g?.f, await zusatzBild(g?.umschlagBild));
     const liste = seiten.filter(s => (s.art === 'bild' ? s.bild : s.poster));
     let nr = 1;
     for (const [i, s] of liste.entries()) {
@@ -84,7 +105,7 @@ window.HeftPdf = (() => {
       seitenNummer(pdf, nr++);
     }
     pdf.addPage();
-    textSeite(pdf, '', 'Fortsetzung folgt …', untertitel || 'Bis zum nächsten Mal!');
+    textSeite(pdf, '', g ? g.schlussTitel : 'Fortsetzung folgt …', g ? g.schlussText : (untertitel || 'Bis zum nächsten Mal!'), g?.f, await zusatzBild(g?.schlussBild), g ? g.oben : '');
     fortschritt(liste.length, liste.length);
     return pdf.output('blob');
   }

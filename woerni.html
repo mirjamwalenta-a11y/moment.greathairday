@@ -1662,13 +1662,16 @@ function hgBildKasten(teil, g) {
   const name = g[teil + 'Bild'];
   kasten.innerHTML = `<div class="teil"><div class="teil-kopf">
       ${name ? '<img alt="">' : '<div class="leer"></div>'}
-      <div class="name">Bild ${teil === 'umschlag' ? 'auf dem Umschlag' : 'auf der Schlussseite'}<small>${name ? 'z. B. Wörni oder ein Foto' : 'Noch keins. Ohne Bild geht es auch.'}</small></div>
+      <div class="name">Bild oder Video ${teil === 'umschlag' ? 'auf dem Umschlag' : 'auf der Schlussseite'}<small>${g[teil + 'Video'] ? '🎬 Video: bewegt sich im Online-Heft. Im Karussell und PDF kommt ein Standbild.' : name ? 'Foto' : 'Noch keins. Ohne geht es auch.'}</small></div>
+      ${name ? '<div class="knoepfe"><button class="btn" type="button" data-tun="weg" aria-label="Bild oder Video entfernen">✕</button></div>' : ''}
+      </div>
       <div class="knoepfe">
-        <label class="btn">📷 ${name ? 'Ändern' : 'Wählen'}<input type="file" accept="image/*" hidden></label>
-        ${name ? '<button class="btn" type="button" data-tun="weg" aria-label="Bild entfernen">✕</button>' : ''}
-      </div></div></div>`;
+        <label class="btn">📷 Foto aus der Galerie<input type="file" accept="image/*" hidden></label>
+        <label class="btn">🎬 Video aus der Galerie<input type="file" accept="video/*" hidden></label>
+        <label class="btn">📁 Aus „Eigene Dateien“<input type="file" hidden></label>
+      </div></div>`;
   if (name) kasten.querySelector('img').src = heftOeffentlich(`hefte/${heft.aktivId}/${name}`);
-  kasten.querySelector('input').addEventListener('change', async e => {
+  for (const input of kasten.querySelectorAll('input[type=file]')) input.addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (f) await hgBildSetzen(teil, f);
   });
@@ -1702,9 +1705,28 @@ function hgBildKasten(teil, g) {
 async function hgBildSetzen(teil, datei) {
   if (!heft.daten || heft.laeuft) return;
   heft.laeuft = true;
-  const roh = hgRoh(), alt = HeftGestaltung.lesen(heft.daten)[teil + 'Bild'];
+  const roh = hgRoh(), vorher = HeftGestaltung.lesen(heft.daten);
+  const alt = [vorher[teil + 'Bild'], vorher[teil + 'Video']].filter(Boolean);
+  const istVideo = datei && (/^video\//.test(datei.type) || /\.(mp4|webm|mov|m4v)$/i.test(datei.name));
   try {
-    if (datei) {
+    if (datei && !istVideo && !/^image\//.test(datei.type) && !/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(datei.name)) {
+      throw new Error('Bitte ein Foto oder ein Video wählen (z. B. JPG, PNG oder MP4).');
+    }
+    if (istVideo) {
+      heftStatus('Video wird geprüft und hochgeladen …');
+      const id = neueId('');
+      // gleiche Prüfung wie bei Video-Seiten: MP4/WebM, höchstens 50 MB, abspielbar (kein HEVC), Standbild
+      const { seite, dateien } = await videoSeiteMachen(datei, id);
+      const [, videoBlob, typ] = dateien[0];
+      const posterBlob = dateien[1]?.[1];
+      if (!posterBlob) throw new Error('Aus dem Video ließ sich kein Standbild machen. Bitte nochmal versuchen oder ein anderes Video wählen.');
+      const videoName = `${teil}-${id}.${seite.video.split('.').pop()}`, posterName = `${teil}-${id}.jpg`;
+      await heftHochladen(videoName, videoBlob, typ);
+      await heftHochladen(posterName, posterBlob, 'image/jpeg');
+      roh[teil + 'Video'] = videoName;
+      roh[teil + 'Bild'] = posterName;
+      roh[teil + 'BildFarbe'] = HeftGestaltung.lesen(heft.daten).farbe;
+    } else if (datei) {
       heftStatus('Bild wird hochgeladen …');
       const farbe = HeftGestaltung.lesen(heft.daten).farbe;
       const { img, url } = await bildLesen(datei);
@@ -1722,13 +1744,15 @@ async function hgBildSetzen(teil, datei) {
       await heftHochladen(name, blob, 'image/jpeg');
       roh[teil + 'Bild'] = name;
       roh[teil + 'BildFarbe'] = farbe;
+      delete roh[teil + 'Video'];
     } else {
       delete roh[teil + 'Bild'];
       delete roh[teil + 'BildFarbe'];
+      delete roh[teil + 'Video'];
     }
     await heftDatenSpeichern();
-    if (alt) wolke.sb.storage.from(HEFT_BUCKET).remove([`hefte/${heft.aktivId}/${alt}`]).catch(() => {});
-    heftStatus(datei ? '✓ Bild gespeichert.' : '✓ Bild entfernt.');
+    if (alt.length) wolke.sb.storage.from(HEFT_BUCKET).remove(alt.map(n => `hefte/${heft.aktivId}/${n}`)).catch(() => {});
+    heftStatus(istVideo ? '✓ Video gespeichert. Im Online-Heft läuft es, im Karussell und PDF kommt ein Standbild.' : datei ? '✓ Bild gespeichert.' : '✓ Entfernt.');
   } catch (e) { heftFehler(e); }
   finally { heft.laeuft = false; hgAnzeigen(); }
 }

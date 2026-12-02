@@ -118,7 +118,11 @@ function seiteZeigen(nr) {
     if (Math.abs(i - nr) <= 2) el.querySelectorAll('[data-src]').forEach(m => { m.src = m.dataset.src; m.removeAttribute('data-src'); });
     const v = el.querySelector('video');
     if (v) {
-      if (i === nr) { v.currentTime = 0; v.play().catch(() => {}); el.querySelector('.nochmal').hidden = true; }
+      if (i === nr) {
+        v.currentTime = 0; v.play().catch(() => {});
+        const nochmal = el.querySelector('.nochmal'); // nur bei Video-Seiten, nicht beim Umschlag-Video
+        if (nochmal) nochmal.hidden = true;
+      }
       else v.pause();
     }
     const comic = el.querySelector('.comic');
@@ -192,7 +196,18 @@ async function laden() {
     for (const [v, w] of [['--u-flaeche', g.f.flaeche], ['--u-tinte', g.f.tinte], ['--u-grau', g.f.grau], ['--u-gold', g.f.gold], ['--u-knopf', g.f.knopf], ['--u-knopf-text', g.f.knopfText]]) el.style.setProperty(v, w);
     return el;
   };
-  const zusatzBild = (name, alt) => {
+  const zusatzBild = (name, alt, video) => {
+    if (video) {
+      // Video in Endlosschleife ohne Ton; das Standbild zeigt sich, bis es läuft
+      const v = document.createElement('video');
+      v.className = 'umschlag-bild';
+      v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+      for (const a of ['muted', 'loop', 'autoplay', 'playsinline']) v.setAttribute(a, '');
+      v.setAttribute('aria-label', alt);
+      if (name) v.poster = SPEICHER + `hefte/${heftId}/${name}`;
+      v.src = SPEICHER + `hefte/${heftId}/${video}`;
+      return [v];
+    }
     if (!name) return [];
     const img = document.createElement('img');
     img.className = 'umschlag-bild'; img.alt = alt; img.src = SPEICHER + `hefte/${heftId}/${name}`;
@@ -208,7 +223,7 @@ async function laden() {
   const los = document.createElement('button'); los.className = 'los'; los.textContent = liste.length ? 'Aufschlagen ›' : 'Bald geht es los';
   los.disabled = !liste.length;
   los.onclick = () => seiteZeigen(1);
-  umschlag.append(...(g.oben ? [marke] : []), h1, linie, ...(untertitel ? [unter] : []), ...zusatzBild(g.umschlagBild, 'Bild auf dem Umschlag'), los);
+  umschlag.append(...(g.oben ? [marke] : []), h1, linie, ...(untertitel ? [unter] : []), ...zusatzBild(g.umschlagBild, 'Bild auf dem Umschlag', g.umschlagVideo), los);
   seiteBauen([umschlag]).style.background = g.f.flaeche;
 
   // Seiten
@@ -258,7 +273,7 @@ async function laden() {
     const e3 = document.createElement('p'); e3.textContent = g.schlussText;
     const e4 = document.createElement('button'); e4.className = 'los'; e4.textContent = '‹ Von vorn lesen';
     e4.onclick = () => seiteZeigen(0);
-    ende.append(e1, e2, ...(g.schlussText ? [e3] : []), ...zusatzBild(g.schlussBild, 'Bild auf der Schlussseite'), e4);
+    ende.append(e1, e2, ...(g.schlussText ? [e3] : []), ...zusatzBild(g.schlussBild, 'Bild auf der Schlussseite', g.schlussVideo), e4);
     const endeEl = seiteBauen([ende]);
     endeEl.dataset.ende = '1';
     endeEl.style.background = g.f.flaeche;

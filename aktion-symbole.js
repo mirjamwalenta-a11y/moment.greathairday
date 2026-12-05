@@ -85,6 +85,8 @@ const SYMBOLE = {
   uhr:          { name:'Uhr', emoji:'🕐', zeichne: c => {
     c.beginPath(); c.arc(12, 12, 9.5, 0, Math.PI * 2); c.stroke();
     c.stroke(new Path2D('M12 6.5V12L15.5 14.5')); } },
+  lippenstift:  { name:'Lippenstift', emoji:'💄', zeichne: c => c.stroke(new Path2D(
+    'M8 13.5H16V21.5H8Z M9.3 10.5H14.7V13.5 M9.8 10.5V5.8L14.2 3V10.5')) },
 };
 // Fünfzackiger Stern um (x|y), außen r1, innen r2
 function stern(c, x, y, r1, r2) {

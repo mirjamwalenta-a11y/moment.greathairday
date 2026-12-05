@@ -187,6 +187,7 @@ input:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px;}
       <button class="chip" data-val="anlaesse">Anlässe</button>
       <button class="chip" data-val="leistungen">Leistungen</button>
       <button class="chip" data-val="alphacooling">Alpha Cooling</button>
+      <button class="chip" data-val="makeup">Make-up</button>
       <button class="chip" data-val="pflege">Haarpflege</button>
       <button class="chip" data-val="kopfhaut">Kopfhaut</button>
       <button class="chip" data-val="haartyp">Haartypen</button>
@@ -671,6 +672,17 @@ const SPRUECHE = [
   { k:'leistungen', a:'Die Augen sagen alles.', b:'Brow & Lash Lifting hilft ein wenig nach.', c:'', h:'#BrowLifting #LashLifting' },
   { k:'leistungen', a:'Wach aussehen', b:'ohne einen Schluck Kaffee.', c:'Brow & Lash Lifting.', h:'#BrowLifting #LashLifting' },
   { k:'leistungen', a:'Make-up für besondere Tage,', b:'damit du dich nur noch freuen musst.', c:'', h:'#MakeUp' },
+  // Make-up
+  { k:'makeup', a:'Frisur sitzt.', b:'Make-up auch.', c:'Beides an einem Termin bei uns im Salon.', h:'#MakeUp #Styling' },
+  { k:'makeup', a:'Ein bisschen Farbe', b:'macht den ganzen Tag schöner.', c:'', h:'#MakeUp' },
+  { k:'makeup', a:'Make-up, das zu dir passt.', b:'Nicht zum Trend.', c:'Wir beraten dich ehrlich und gehen auf deine Wünsche ein.', h:'#MakeUp' },
+  { k:'makeup', a:'Für Ball, Hochzeit', b:'und alle großen Momente.', c:'Make-up und Frisur aus einer Hand.', h:'#MakeUp #Ballsaison #Brautmakeup' },
+  { k:'makeup', a:'Strahlen', b:'ist keine Frage der Uhrzeit.', c:'', h:'#MakeUp' },
+  { k:'makeup', a:'Lippenstift auf,', b:'Lieblingsmensch-Modus an.', c:'', h:'#MakeUp' },
+  { k:'makeup', a:'Natürlich schön', b:'mit einem kleinen Extra.', c:'', h:'#MakeUp #NoMakeupLook' },
+  { k:'makeup', a:'Hält bis zum letzten Tanz', b:'und bis zum letzten Foto.', c:'', h:'#MakeUp #Hochzeit' },
+  { k:'makeup', a:'Wir zeigen dir,', b:'was deine Augen zum Leuchten bringt.', c:'Make-up-Beratung bei uns im Salon.', h:'#MakeUp #Beratung' },
+  { k:'makeup', a:'Augenbrauen in Form, Wimpern mit Schwung,', b:'der Rest ist ein Hauch Farbe.', c:'Brow & Lash Lifting und Make-up bei uns im Salon.', h:'#MakeUp #BrowLifting #LashLifting' },
   { k:'leistungen', a:'Ein guter Schnitt', b:'wächst schön heraus.', c:'', h:'#Haarschnitt' },
   // Haarpflege — Tipps und Sprüche, bewusst ohne Produkt- oder Wirkversprechen
   { k:'pflege', a:'Gute Pflege', b:'beginnt unter der Dusche.', c:'Und hört beim Föhnen nicht auf.' },
@@ -942,6 +954,7 @@ const FRAGEN = {
   pflege: 'Welche Pflegefrage beschäftigt dich gerade?',
   styling: 'Welches Stylingprodukt ist dein Liebling, und wofür?',
   kopfhaut: 'Welche Frage zur Kopfhaut wolltest du schon immer einmal stellen?',
+  makeup: 'Lieber natürlich oder darf es auch einmal glamourös sein?',
   haartyp: 'Welcher Haartyp bist du: Locken, glatt oder irgendwo dazwischen?',
   beruf: 'Was schätzt du an deiner Friseurin oder deinem Friseur am meisten?',
   team: 'Was fällt dir an unserem Team als Erstes auf?',
@@ -1344,6 +1357,7 @@ function updateCaption() {
     styling:'#Haarstyling',
     kopfhaut:'#Kopfhaut #Kopfhautpflege',
     haartyp:'#Haarpflege',
+    makeup:'#MakeupWien',
     beruf:'#Friseurhandwerk #Friseurleben',
     team:'#Team #Friseurteam',
     lehrstelle:'#Lehrstelle #Friseurlehre #Ausbildung',
@@ -1995,6 +2009,7 @@ const AKTIONEN = [
   { id:'ballsaison', name:'Ballsaison', ueber:'Ballsaison & Silvester', a:'Frisur für die Ballnacht', b:'aufgesteckt und gestylt.', c:'Aufstecken und Styling für Ball, Silvester und besondere Abende. Jetzt Termin sichern.', rabatt:'', symbol:'sekt' },
   { id:'hochzeit', name:'Hochzeit', ueber:'Hochzeit & Anlässe', a:'Dein großer Tag', b:'in besten Händen.', c:'Brautstyling und Aufstecken, gern mit Probetermin vorab.', rabatt:'', symbol:'ringe' },
   { id:'schulstart', name:'Schulstart', ueber:'Schulstart', a:'Frisch geschnitten', b:'ins neue Schuljahr.', c:'Kinderhaarschnitte bei uns im Salon.', rabatt:'', symbol:'stift' },
+  { id:'makeup', name:'Make-up-Aktion', ueber:'Nur für kurze Zeit', a:'Make-up-Aktion', b:'Strahlen für jeden Anlass.', c:'Professionelles Make-up für besondere Anlässe oder den Alltag, gern auch zusammen mit deiner Frisur.', rabatt:'', symbol:'lippenstift' },
   { id:'farbe', name:'Farb-Aktion', ueber:'Aktion', a:'Farb-Aktion', b:'Neue Farbe, neues Gefühl.', c:'Auf Farbe und Strähnen bei uns im Salon.', rabatt:'', symbol:'pinsel' },
   { id:'neukunden', name:'Neu bei uns', ueber:'Willkommen', a:'Neu bei uns?', b:'Wir freuen uns auf dich.', c:'Für deinen ersten Besuch bei uns im Salon.', rabatt:'', symbol:'stern' },
   { id:'empfehlung', name:'Empfehlung', ueber:'Danke', a:'Empfiehl uns weiter', b:'und freu dich über ein Dankeschön.', c:'Für jede neue Kundin und jeden neuen Kunden, die oder den du uns empfiehlst.', rabatt:'', symbol:'herz' },
@@ -2067,7 +2082,7 @@ if (AKTION) {
   });
   // „Passenden Spruch dazu“: Sprüche zum Anlass (oder zur passenden Kategorie), Aktion als Satz im Bildtext
   const SPRUCH_KAT = { pflege:'pflege', farbe:'leistungen', alphacooling:'alphacooling', 'alphacooling-neu':'alphacooling',
-    'alphacooling-kombi':'alphacooling', 'alphacooling-gutschein':'alphacooling', gutschein:'anlaesse', geburtstag:'anlaesse', neukunden:'humor' };
+    'alphacooling-kombi':'alphacooling', 'alphacooling-gutschein':'alphacooling', gutschein:'anlaesse', geburtstag:'anlaesse', makeup:'makeup', neukunden:'humor' };
   const SPRUCH_ANLASS = { neujahr:'winter' };
   document.getElementById('btn-spruch-dazu').onclick = () => {
     const aktiv = document.querySelector('#aktion-chips .chip.on');

@@ -128,8 +128,12 @@ const VORLAGEN = [...WEITERE_VORLAGEN, ...SAISON_ANLAESSE.map(a => [a.id, a.name
 // Feste Salon-Aktionen, jedes Jahr. Monat/Tag als [Monat, Tag]. „website“ = so erscheint das Angebot auf www.greathairday.at
 const SALON_AKTIONEN = [
   { name: 'Weihnachts-Aktion: −10 % auf Gutscheine', von: [12, 1], bis: [12, 23], vorlauf: 14, vorlage: 'weihnachten', symbol: 'tannenbaum',
-    website: { titel: 'Du zahlst 90 €, du verschenkst 100 €.', text: 'Unser Weihnachtsangebot: 10 % Rabatt auf alle Gutscheine ab 100 €.' } },
+    website: { titel: 'Du zahlst 90 € und verschenkst 100 € Freude!', text: 'Bis 23. Dezember bekommst du 10 % Rabatt auf alle Gutscheine ab 100 €.' } },
 ];
+// Eigene Website-Texte für diese Aktionen (jederzeit änderbar, auch wenn die Aktion schon läuft) — nur auf diesem Gerät
+const SALON_WEB_KEY = 'ghd_salon_aktionen_web';
+function ladeSalonWeb() { try { return JSON.parse(localStorage.getItem(SALON_WEB_KEY)) || {}; } catch { return {}; } }
+function speichereSalonWeb(t) { try { localStorage.setItem(SALON_WEB_KEY, JSON.stringify(t)); return true; } catch { return false; } }
 // Werkzeug der Website: übernimmt Überschrift, Text und Zeitraum als neues Angebot
 const WEBSITE_VORLAUF = 14;   // Anlässe: auf der Website ab 2 Wochen vor dem Tag sichtbar (im Werkzeug änderbar)
 const WEBSITE_WERKZEUG = 'https://www.greathairday.at/Preise-und-Texte-bearbeiten.html';
@@ -161,10 +165,12 @@ function eintraege(j) {
     return { name: a.name, warum: a.warum, datum: d, vorlauf: a.vorlauf, vorlage: a.id, symbol: a.symbol, schluessel: `${a.id}-${j}`, anlass: a.sprueche ? a.id : null,
       web: { titel: a.name, von: plusTage(d, -WEBSITE_VORLAUF), bis: d } };
   });
+  const webEigen = ladeSalonWeb();
   SALON_AKTIONEN.forEach((a, i) => {
     const von = new Date(j, a.von[0] - 1, a.von[1]), bis = new Date(j, a.bis[0] - 1, a.bis[1]);
+    const w = { ...a.website, ...(webEigen[a.vorlage] || {}) };
     liste.push({ name: a.name, datum: von, vorlauf: a.vorlauf, vorlage: a.vorlage, symbol: a.symbol, schluessel: `salon-${i}-${j}`, salon: true,
-      web: { titel: a.website.titel, text: a.website.text, von, bis } });
+      webGeaendert: !!webEigen[a.vorlage], web: { titel: w.titel, text: w.text, von, bis } });
   });
   ladeTermine().filter(t => t.kontext !== 'haarnetzwerk' && (!t.jahr || t.jahr === j)).forEach(t => {
     const v = VORLAGEN.find(x => x[0] === t.aktion);
@@ -199,18 +205,33 @@ function karte(e) {
     <div>
       <div class="k-name">${esc(e.name)}</div>
       <div class="k-datum">${datumText(e.datum)}${e.eigen ? (e.jaehrlich ? ' · jedes Jahr' : '') : ''}<br>Vorbereiten ab ${datumText(ab)}</div>
-      ${e.salon ? `<div class="k-web">Auf der Website: <strong>${e.web.von.getDate()}.–${datumText(e.web.bis).slice(3)}</strong><br>„${esc(e.web.titel)}“</div>` : ''}
+      ${e.salon ? `<div class="k-web">Auf der Website: <strong>${e.web.von.getDate()}.–${datumText(e.web.bis).slice(3)}</strong><br>„${esc(e.web.titel)}“${e.web.text ? `<br><small>${esc(e.web.text)}</small>` : ''}</div>` : ''}
       ${pill}${e.eigen ? ' <span class="pill eigen">Eigene</span>' : ''}${e.salon ? ' <span class="pill eigen">Jedes Jahr</span>' : ''}
       <div class="k-knoepfe">
         <a class="haupt" href="sprueche.html?aktion=${encodeURIComponent(e.vorlage)}${e.eigen && e.vorlage === 'eigene' ? '&titel=' + encodeURIComponent(e.name) : ''}">Vorlage öffnen</a>
         ${e.anlass ? `<a href="sprueche.html?anlass=${encodeURIComponent(e.anlass)}">💬 Sprüche</a>` : ''}
         <a href="${esc(websiteLink(e))}" target="_blank" rel="noopener" title="Öffnet das Werkzeug der Website mit diesem Angebot">🌐 Auf die Website</a>
         <button data-k="erledigt">${st === 'erledigt' ? 'Wieder offen' : 'Erledigt'}</button>
+        ${e.salon ? '<button data-k="text">✏️ Website-Text ändern</button>' : ''}
         ${e.eigen ? '<button data-k="weg">Löschen</button>' : ''}
       </div>
     </div>`;
   zeichneSymbol(div.querySelector('canvas'), e.symbol);
   div.querySelector('[data-k="erledigt"]').onclick = () => { setzeErledigt(e.schluessel, st !== 'erledigt'); zeigen(); };
+  const textKnopf = div.querySelector('[data-k="text"]');
+  if (textKnopf) textKnopf.onclick = () => {
+    const titel = prompt('Überschrift auf der Website:', e.web.titel);
+    if (titel === null) return;
+    const text = prompt('Text darunter:', e.web.text || '');
+    if (text === null) return;
+    const basis = (SALON_AKTIONEN.find(a => a.vorlage === e.vorlage) || {}).website || {};
+    const alle = ladeSalonWeb();
+    if (!titel.trim() && !text.trim() || (titel.trim() === basis.titel && text.trim() === basis.text)) delete alle[e.vorlage];
+    else alle[e.vorlage] = { titel: titel.trim() || basis.titel, text: text.trim() };
+    if (!speichereSalonWeb(alle)) { alert('Konnte nicht gespeichert werden (privater Modus?).'); return; }
+    zeigen();
+    alert('Gespeichert. Damit es auch auf www.greathairday.at erscheint: „🌐 Auf die Website“ tippen – das bestehende Angebot wird dort mit dem neuen Text überschrieben. (Felder leer lassen = Original-Text.)');
+  };
   const weg = div.querySelector('[data-k="weg"]');
   if (weg) weg.onclick = () => {
     if (!confirm(`„${e.name}“ löschen?${e.jaehrlich ? ' (für alle Jahre)' : ''}`)) return;

@@ -94,6 +94,7 @@ input:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px;}
     <label class="feld"><span>Überzeile (klein, gold)</span><input id="f-ueber"></label>
     <label class="feld"><span>Rabatt im Kreis (z. B. 20 für −20 %, leer = kein Kreis)</span><input id="f-rabatt"></label>
     <label class="feld"><span>Gültigkeit (optional, z. B. „Gültig bis 31. Oktober“)</span><input id="f-gueltig"></label>
+    <p id="aktion-gemerkt" class="hinweis" style="display:none;text-align:left;margin:0;">✓ Deine Änderungen an dieser Aktion sind auf diesem Gerät gespeichert und kommen beim nächsten Öffnen wieder. <a href="#" id="aktion-original" style="color:var(--gold);">Original-Text wiederherstellen</a></p>
   </section>
 
   <section id="format-section">
@@ -1986,7 +1987,7 @@ const AKTIONEN = [
   { id:'gutschein', name:'Gutschein', ueber:'Geschenkidee', a:'Schenk einen', b:'Great Hair Day.', c:'Gutscheine für Schnitt, Farbe und Pflege gibt es bei uns im Salon.', rabatt:'', symbol:'geschenk' },
   { id:'blackfriday', name:'Black Friday', ueber:'Nur für kurze Zeit', a:'Black Friday', b:'bei uns im Salon.', c:'Auf Pflegeprodukte und Gutscheine. Ideal als Weihnachtsgeschenk.', rabatt:'', symbol:'preisschild' },
   { id:'nikolaus', name:'Nikolaus', ueber:'Zum Nikolaus', a:'Ein kleines Geschenk', b:'für den Nikolausstiefel.', c:'Gutscheine und Pflege-Sets gibt es bei uns im Salon.', rabatt:'', symbol:'stiefel' },
-  { id:'weihnachten', name:'Weihnachten', ueber:'Geschenkidee', a:'Weihnachts-Aktion', b:'Schöne Haare verschenken.', c:'Gutscheine und Pflege-Sets gibt es bei uns im Salon.', rabatt:'', symbol:'tannenbaum' },
+  { id:'weihnachten', name:'Weihnachten', ueber:'Weihnachts-Aktion', a:'Du zahlst 90 €', b:'und verschenkst 100 € Freude!', c:'Bis 23. Dezember bekommst du 10 % Rabatt auf alle Gutscheine ab 100 €.', rabatt:'', symbol:'tannenbaum' },
   { id:'neujahr', name:'Neujahr', ueber:'Neues Jahr', a:'Neues Jahr,', b:'neuer Look.', c:'Starte mit frischem Schnitt oder neuer Farbe ins Jahr. Jetzt Termin sichern.', rabatt:'', symbol:'feuerwerk' },
   { id:'valentinstag', name:'Valentinstag', ueber:'Zum Valentinstag', a:'Schenk einen', b:'schönen Moment.', c:'Gutscheine für Schnitt, Farbe und Pflege bei uns im Salon.', rabatt:'', symbol:'herz' },
   { id:'ostern', name:'Ostern', ueber:'Zu Ostern', a:'Frisch ins Frühjahr', b:'mit neuem Look.', c:'Gutscheine fürs Osternest und Termine für Schnitt und Farbe gibt es bei uns im Salon.', rabatt:'', symbol:'hase' },
@@ -2019,16 +2020,40 @@ function aktionsHinweis() {
 function markiereSymbol() {
   document.querySelectorAll('#symbol-chips .chip').forEach(c => c.classList.toggle('on', c.dataset.val === state.symbol));
 }
-function waehleAktion(id) {
-  const ak = AKTIONEN.find(x => x.id === id) || AKTIONEN[0];
+// Eigene Änderungen an einer Aktion (Text, Rabatt, Gültigkeit, Symbol) bleiben gespeichert — jederzeit änderbar,
+// auch während die Aktion schon läuft. Nur lokal im Browser, je Aktion; „Original-Text wiederherstellen“ löscht sie.
+const AKTION_TEXTE_KEY = 'ghd_aktion_texte';
+const AKTION_FELDER = ['ueber', 'a', 'b', 'c', 'rabatt', 'gueltig', 'symbol'];
+let aktuelleAktion = null;
+function ladeAktionTexte() { try { return JSON.parse(localStorage.getItem(AKTION_TEXTE_KEY)) || {}; } catch { return {}; } }
+function speichereAktionTexte(t) { try { localStorage.setItem(AKTION_TEXTE_KEY, JSON.stringify(t)); return true; } catch { return false; } }
+function merkeAktionText() {
+  if (!aktuelleAktion || aktuelleAktion === 'eigene') return;   // „Eigene Aktion“ bleibt immer leer
+  const ak = AKTIONEN.find(x => x.id === aktuelleAktion);
+  const alle = ladeAktionTexte(), eigen = {};
+  AKTION_FELDER.forEach(f => { if ((state[f] || '') !== ((ak && ak[f]) || '')) eigen[f] = state[f] || ''; });
+  if (Object.keys(eigen).length) alle[aktuelleAktion] = eigen; else delete alle[aktuelleAktion];
+  const ok = speichereAktionTexte(alle);
+  zeigeAktionGemerkt(ok && !!alle[aktuelleAktion]);
+}
+function zeigeAktionGemerkt(an) { document.getElementById('aktion-gemerkt').style.display = an ? 'block' : 'none'; }
+function waehleAktion(id, original) {
+  const basis = AKTIONEN.find(x => x.id === id) || AKTIONEN[0];
+  const alle = ladeAktionTexte();
+  if (original) { delete alle[basis.id]; speichereAktionTexte(alle); }
+  const eigen = alle[basis.id] || {};
+  const ak = { gueltig:'', ...basis, ...eigen };
+  aktuelleAktion = basis.id;
   document.querySelectorAll('#aktion-chips .chip').forEach(c => c.classList.toggle('on', c.dataset.val === ak.id));
-  Object.assign(state, { k:'eigen', idx:-1, ueber:ak.ueber, a:ak.a, b:ak.b, c:ak.c, rabatt:ak.rabatt, symbol:ak.symbol });
+  Object.assign(state, { k:'eigen', idx:-1, ueber:ak.ueber, a:ak.a, b:ak.b, c:ak.c, rabatt:ak.rabatt, gueltig:ak.gueltig, symbol:ak.symbol });
   markiereSymbol();
   document.getElementById('f-ueber').value = ak.ueber;
   document.getElementById('f-rabatt').value = ak.rabatt;
+  document.getElementById('f-gueltig').value = ak.gueltig;
   document.getElementById('f-a').value = ak.a;
   document.getElementById('f-b').value = ak.b;
   document.getElementById('f-c').value = ak.c;
+  zeigeAktionGemerkt(Object.keys(eigen).length > 0);
   draw();
 }
 if (AKTION) {
@@ -2060,11 +2085,18 @@ if (AKTION) {
   [['', 'Kein Symbol'], ...Object.entries(SYMBOLE).map(([id, x]) => [id, x.emoji + ' ' + x.name])].forEach(([id, label]) => {
     const b = document.createElement('button');
     b.className = 'chip'; b.dataset.val = id; b.textContent = label;
-    b.onclick = () => { state.symbol = id; markiereSymbol(); draw(); };
+    b.onclick = () => { state.symbol = id; markiereSymbol(); draw(); merkeAktionText(); };
     wrapSym.appendChild(b);
   });
   [['f-ueber', 'ueber'], ['f-rabatt', 'rabatt'], ['f-gueltig', 'gueltig']].forEach(([id, key]) =>
     document.getElementById(id).addEventListener('input', e => { state[key] = e.target.value; draw(); }));
+  // Jede Änderung sofort merken (die Listener oben setzen state vorher)
+  ['f-a', 'f-b', 'f-c', 'f-ueber', 'f-rabatt', 'f-gueltig'].forEach(id =>
+    document.getElementById(id).addEventListener('input', merkeAktionText));
+  document.getElementById('aktion-original').onclick = ev => {
+    ev.preventDefault();
+    if (aktuelleAktion && confirm('Deine Änderungen an dieser Aktion verwerfen und den Original-Text wiederherstellen?')) waehleAktion(aktuelleAktion, true);
+  };
 }
 if (RAHMEN) {
   document.getElementById('f-reeltext').addEventListener('input', e => {

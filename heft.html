@@ -18,8 +18,10 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;}
-body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;min-height:100vh;overflow:hidden;}
-.buch{position:relative;perspective:1800px;width:min(100%, calc((100vh - 140px) * var(--seitenformat, 0.8)));aspect-ratio:var(--seitenformat, 0.8);}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;min-height:100vh;min-height:100dvh;overflow:hidden;}
+/* touch-action: waagrechtes Wischen gehört dem Heft (sonst bricht der Browser die Geste ab und es wird nicht geblättert).
+   dvh: sichtbare Höhe ohne Adressleiste, damit die Pfeile unten im Handy- und Instagram-Browser sichtbar bleiben. */
+.buch{position:relative;perspective:1800px;width:min(100%, calc((100vh - 140px) * var(--seitenformat, 0.8)));width:min(100%, calc((100dvh - 140px) * var(--seitenformat, 0.8)));aspect-ratio:var(--seitenformat, 0.8);touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;}
 .seite{position:absolute;inset:0;border-radius:14px;overflow:hidden;background:var(--surface);border:1px solid var(--line);
   box-shadow:0 10px 30px rgba(28,27,25,.18);transform-origin:left center;transition:transform .7s cubic-bezier(.3,.7,.2,1),opacity .7s;backface-visibility:hidden;}
 .seite.weg{transform:rotateY(-100deg);opacity:0;pointer-events:none;}
@@ -331,6 +333,7 @@ document.addEventListener('keydown', e => {
 // Wischen
 let start = null;
 $('buch').addEventListener('pointerdown', e => { start = { x: e.clientX, y: e.clientY }; });
+$('buch').addEventListener('pointercancel', () => { start = null; });
 $('buch').addEventListener('pointerup', e => {
   if (!start) return;
   const dx = e.clientX - start.x, dy = e.clientY - start.y;
